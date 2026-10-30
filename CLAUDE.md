@@ -4,6 +4,7 @@
 1. **Zéro Surcharge Textuelle** : Respecte scrupuleusement la règle des ≤ 12 mots visibles par écran. Aucun paragraphe d'explication.
 2. **Conformité au Design System** : Tous les styles, couleurs, dimensions et animations doivent provenir EXCLUSIVEMENT de `DESIGN.md` et de la référence visuelle `design-reference/prise-prototype.html`.
 3. **Constitution** : Lis et applique toujours `.specify/memory/constitution.md`.
+4. **Standards React Native & Expo** : Respecte scrupuleusement les conventions modernes d'Expo SDK 58 et du cours de référence : `https://clement-grosieux-m2-react-native.vercel.app/` (tokens thématiques partagés, Safe Areas, hooks idiomatiques, animations Reanimated 3 sur UI thread).
 
 ## Commandes de Vérification Obligatoires
 - Compilation TypeScript : `npx tsc --noEmit`

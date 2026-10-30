@@ -102,7 +102,7 @@ Toutes les surfaces de verre = **3 couches** empilées dans un conteneur `overfl
 | Niveau | Usage | Blur (`intensity` expo-blur) | CSS équivalent | Remplissage |
 |---|---|---|---|---|
 | **Verre fin** | Cartes, rangées, molettes, capsules | 40 | `blur(30px) saturate(160%)` | gradient `glass.from → mid (45 %) → to` |
-| **Verre épais** | Dock, feuilles modales, bulles | 70 | `blur(40px) saturate(170–180%)` | aplat `sheet.bg` |
+| **Verre épais** | Feuilles modales, bulles | 70 | `blur(40px) saturate(170–180%)` | aplat `sheet.bg` |
 | **Voile** | Backdrop sous modale | — | `blur(6px)` facultatif | `rgba(0,0,0,0.30–0.35)` |
 
 **Bordure de réfraction (specular stroke)**
@@ -233,13 +233,29 @@ Sous la carte : « Réécouter · 1:36 » (gauche) · « Transcription » (droit
 
 Données : reconnaissance vocale native iOS (`expo-speech-recognition`, on-device, horodatage par mot). Tics = liste de mots (`euh, en fait, du coup, genre, voilà, bah`). Débit = mots / minute.
 
-### 5.4 Floating Glass Dock (2 onglets)
-- Position : centré, `bottom: 26` (au-dessus de l'indicateur d'accueil), largeur 248, hauteur 60, rayon 30, padding 5.
-- Matériau : verre épais (`sheet.bg`, blur 70 / saturate 180 %), ombre `0 10 30 rgba(0,0,0,.18)` + liseré haut.
-- Onglets : « Aujourd'hui » · « Atelier », 15/500 ; actif `ink`, inactif `ink2`.
-- Indicateur : pilule 119 × 50 rayon 25, `tabOn`, glisse avec `spring.geste` (léger dépassement).
-- Haptique : Effleurement. **Masqué** pendant Prise, Retour et sur le Seuil (fondu 300 ms).
-- Contenu scrollable : `paddingBottom: 110`.
+### 5.4 Barre d'onglets (native iOS)
+On utilise **la tab bar native d'Apple** : sur iOS 26 elle est déjà en Liquid Glass (flottante, réfraction réelle, se réduit au scroll). On ne la redessine pas, on lui donne nos icônes.
+
+- Implémentation : `expo-router` **NativeTabs** (`expo-router/unstable-native-tabs`) ou `react-native-bottom-tabs` (UITabBarController natif).
+- Onglets : « Aujourd'hui » · « Atelier ». Libellés gérés par le système (SF Pro 10 pt) — ne pas forcer Outfit.
+- Teinte sélectionnée : `tintColor = voice.magenta` · non sélectionné : gris système (automatique).
+- Masquée pendant Prise et Retour (écrans présentés en modal plein écran / `fullScreenModal`), donc pas de logique de masquage manuelle.
+- Haptique : le système gère le retour ; ne pas en ajouter.
+
+**Icônes custom** — `design-reference/icons/`, grille 24 × 24, trait 1.7, rendu *template* (monochrome, teinté par le système) :
+
+| Onglet | Non sélectionné | Sélectionné |
+|---|---|---|
+| Aujourd'hui | `today.svg` — cercle + point décentré (le logo) | `today-selected.svg` — disque plein, point évidé |
+| Atelier | `atelier.svg` — 4 cercles (les stations) | `atelier-selected.svg` — 4 disques pleins |
+
+Contour → plein à la sélection = convention iOS (la forme change, pas seulement la couleur).
+
+Intégration, du plus propre au plus rapide :
+1. **SF Symbol custom (recommandé)** : importer les SVG dans l'app *SF Symbols* → *Export Template*, ajouter au catalogue `Assets.xcassets` (via config plugin Expo). Avantage : alignement parfait avec le libellé, graisse adaptée au Dynamic Type.
+2. **Image template** : exporter en PNG @2x/@3x (48 et 72 px) ou PDF vectoriel, `renderingMode: 'alwaysTemplate'`, passer via `Icon src={require(...)}`.
+
+Limite : la tab bar native ne colorie qu'en une teinte. Le point magenta sur icône grise vu dans le prototype n'est possible qu'avec un SF Symbol custom en mode *palette* ; sinon toute l'icône sélectionnée passe en magenta, ce qui est très bien.
 
 ### 5.5 Sceau profil + feuille de verre
 **Sceau (en-tête, droite)** — bouton 42, verre fin rond.
