@@ -6,6 +6,10 @@ export function memoryStore(init: { session?: Session | null; profile?: LocalPro
     getSession: async () => state.session,
     setSession: async (s) => void (state.session = s),
     clearSession: async () => void (state.session = null),
+    clearAccount: async () => {
+      state.session = null;
+      state.profile = null;
+    },
     getProfile: async () => state.profile,
     setProfile: async (p) => void (state.profile = p),
     getThemeMode: async () => state.theme,

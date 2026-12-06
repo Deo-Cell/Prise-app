@@ -15,8 +15,15 @@ export function useSealState() {
     useCallback(() => {
       let alive = true;
       const today = localDate();
-      practice.getStats(today).then((stats) => alive && setProgress(sealProgress(isTodayDone(stats.doneDates, today))));
-      store.getProfile().then((p) => alive && setInitial(initialOf(p?.firstName)));
+      // Erreur de lecture (013) : le Sceau garde son état ; l'écran affiche l'erreur.
+      practice
+        .getStats(today)
+        .then((stats) => alive && setProgress(sealProgress(isTodayDone(stats.doneDates, today))))
+        .catch(() => undefined);
+      store
+        .getProfile()
+        .then((p) => alive && setInitial(initialOf(p?.firstName)))
+        .catch(() => undefined);
       return () => {
         alive = false;
       };

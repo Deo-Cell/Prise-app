@@ -43,3 +43,32 @@ yarn-error.*
 
 # tests
 coverage/
+
+# Secrets et variantes d'environnement (seul .env.example est versionné)
+.env.*
+!.env.example
+*.secret
+*.secrets
+service-account*.json
+
+# Supabase CLI : état local (ref du projet, URL du pooler), branches, env des fonctions
+supabase/.temp/
+supabase/.branches/
+supabase/.env
+supabase/functions/.env
+supabase/functions/**/.env
+
+# Outillage local de l'agent et de Spec Kit (propre à la machine)
+.claude/
+CLAUDE.local.md
+.specify/
+
+# Maestro : sorties de test et captures
+.maestro/**/output/
+*.maestro.log
+
+# Éditeurs et journaux
+.vscode/
+.idea/
+*.log
+*.swp

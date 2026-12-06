@@ -3,11 +3,14 @@ import type { Session } from './store';
 
 export type SendResult = { ok: true; resendAfterMs: number } | { ok: false; reason: 'invalid-email' | 'offline' | 'too-soon' };
 export type VerifyResult = { ok: true; session: Session } | { ok: false; reason: 'wrong-code' | 'expired' | 'offline' };
+export type DeleteResult = { ok: true } | { ok: false; reason: 'offline' | 'failed' };
 
 export interface AuthService {
   sendCode(email: string): Promise<SendResult>;
   verifyCode(email: string, code: string): Promise<VerifyResult>;
   signOut(): Promise<void>;
+  /** Supprime définitivement le compte (013 FR-004) ; la session locale est fermée en cas de succès. */
+  deleteAccount(): Promise<DeleteResult>;
 }
 
 export const DEMO_CODE = '482916';
@@ -49,6 +52,14 @@ export class MockAuthService implements AuthService {
 
   async signOut() {
     this.challenge = null;
+  }
+
+  // Mode démo : aucun compte distant, la purge locale suffit.
+  async deleteAccount(): Promise<DeleteResult> {
+    await this.delay();
+    if (this.forceOffline) return { ok: false, reason: 'offline' };
+    this.challenge = null;
+    return { ok: true };
   }
 
   async verifyCode(raw: string, code: string): Promise<VerifyResult> {

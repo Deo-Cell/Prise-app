@@ -34,6 +34,8 @@ export interface PracticeRepository {
   markDone(date: string): Promise<void>;
   getPrepSeen(): Promise<boolean>;
   setPrepSeen(): Promise<void>;
+  /** Suppression du compte (013 FR-005) : efface toutes les données de pratique de cette copie. */
+  reset(): Promise<void>;
 }
 
 export const DURATIONS: readonly Duration[] = [60, 120, 180];
@@ -51,6 +53,9 @@ const KEYS = {
 } as const;
 
 const HISTORY_MAX = 30;
+
+/** Domaines stockés sous un préfixe (013 : purge par clés connues, SecureStore n'énumère pas). */
+export const PRACTICE_DOMAINS = Object.keys(KEYS) as (keyof typeof KEYS)[];
 
 /** Clé SecureStore d'un domaine sous un préfixe (copie d'un compte : `prise.u.<uid>`, 010). */
 export const practiceKey = (prefix: string, k: keyof typeof KEYS) => `${prefix}.${KEYS[k]}`;
@@ -201,6 +206,9 @@ export function createLocalPractice({ prefix = 'prise', seed = DEMO_SEED }: { pr
     },
     getPrepSeen: async () => (await read<boolean>(key('prepSeen'))) === true,
     setPrepSeen: () => write(key('prepSeen'), true),
+    async reset() {
+      for (const k of PRACTICE_DOMAINS) await SecureStore.deleteItemAsync(key(k));
+    },
   };
   return repo;
 }

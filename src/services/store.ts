@@ -18,6 +18,8 @@ export interface Store {
   getSession(): Promise<Session | null>;
   setSession(s: Session): Promise<void>;
   clearSession(): Promise<void>;
+  /** Suppression du compte (013) : session et profil ; le thème reste (préférence d'appareil). */
+  clearAccount(): Promise<void>;
   getProfile(): Promise<LocalProfile | null>;
   setProfile(p: LocalProfile): Promise<void>;
   getThemeMode(): Promise<ThemeMode>;
@@ -47,6 +49,10 @@ export const secureStore: Store = {
   },
   setSession: (s) => write(KEYS.session, s),
   clearSession: () => SecureStore.deleteItemAsync(KEYS.session),
+  clearAccount: async () => {
+    await SecureStore.deleteItemAsync(KEYS.session);
+    await SecureStore.deleteItemAsync(KEYS.profile);
+  },
   getProfile: async () => {
     const p = await read<LocalProfile>(KEYS.profile);
     return p && normalizeFirstName(p.firstName) ? p : null;

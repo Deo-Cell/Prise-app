@@ -32,6 +32,7 @@ export function memoryPractice(
     atelier: init.atelier ?? DEFAULT_PROGRESS,
     history: init.history ?? null as PastPrise[] | null,
     prepSeen: false,
+    resets: 0,
   };
   const practice: PracticeRepository = {
     getSettings: async () => state.settings,
@@ -51,6 +52,18 @@ export function memoryPractice(
     markDone: async (date) => void (state.stats = recordDay(state.stats ?? demoStats(date), date)),
     getPrepSeen: async () => state.prepSeen,
     setPrepSeen: async () => void (state.prepSeen = true),
+    reset: async () => {
+      Object.assign(state, {
+        settings: DEFAULT_SETTINGS,
+        prefs: DEFAULT_PREFS,
+        topic: null,
+        stats: null,
+        atelier: DEFAULT_PROGRESS,
+        history: [],
+        prepSeen: false,
+        resets: state.resets + 1,
+      });
+    },
   };
   return { practice, state };
 }

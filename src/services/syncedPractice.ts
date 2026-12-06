@@ -7,11 +7,13 @@ import {
   FRESH_SEED,
   localDate,
   practiceKey,
+  PRACTICE_DOMAINS,
   type PracticeRepository,
   type PracticeSettings,
   type Preferences,
 } from './practice';
 import type { PracticeRemote, RemoteSnapshot } from './practiceRemote';
+import type { SyncStatus } from './syncStatus';
 
 type Domain = 'stats' | 'settings' | 'atelier' | 'history';
 const DOMAINS: readonly Domain[] = ['stats', 'settings', 'atelier', 'history'];
@@ -26,7 +28,15 @@ function within(p: Promise<void>, ms: number) {
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }
 
-type Options = { uid: string; remote: PracticeRemote; device: PracticeRepository; timeoutMs?: number; today?: () => string };
+type Options = {
+  uid: string;
+  remote: PracticeRemote;
+  device: PracticeRepository;
+  timeoutMs?: number;
+  today?: () => string;
+  /** Statut hors ligne partagé (013 FR-009) : chaque passe rapporte son succès ou son échec. */
+  status?: SyncStatus;
+};
 
 // Données de pratique d'un compte, local d'abord (010 R1–R3) : lectures sur la copie de l'appareil,
 // écritures copiées puis envoyées sans attendre ; domaines en attente persistés et renvoyés à la synchronisation suivante.
@@ -38,7 +48,10 @@ export class SupabasePracticeRepository implements PracticeRepository {
   private readonly prefix: string;
   private readonly timeoutMs: number;
   private readonly today: () => string;
+  private readonly status: SyncStatus | null;
 
+  /** Compte supprimé (013) : plus aucune écriture locale ni distante. */
+  private closed = false;
   private dirty: Set<Domain> | null = null;
   private readonly gen: Record<Domain, number> = { stats: 0, settings: 0, atelier: 0, history: 0 };
   private tail: Promise<unknown> = Promise.resolve();
@@ -46,7 +59,7 @@ export class SupabasePracticeRepository implements PracticeRepository {
   private queued: { pull: boolean } | null = null;
   private readyP: Promise<void> | null = null;
 
-  constructor({ uid, remote, device, timeoutMs = FIRST_PULL_TIMEOUT_MS, today = localDate }: Options) {
+  constructor({ uid, remote, device, timeoutMs = FIRST_PULL_TIMEOUT_MS, today = localDate, status }: Options) {
     this.uid = uid;
     this.remote = remote;
     this.device = device;
@@ -54,6 +67,7 @@ export class SupabasePracticeRepository implements PracticeRepository {
     this.cache = createLocalPractice({ prefix: this.prefix, seed: FRESH_SEED });
     this.timeoutMs = timeoutMs;
     this.today = today;
+    this.status = status ?? null;
   }
 
   /** Copie déjà synchronisée ⇒ immédiat (synchronisation en arrière-plan) ; appareil vierge ⇒ attente ≤ 5 s (FR-008). */
@@ -124,6 +138,16 @@ export class SupabasePracticeRepository implements PracticeRepository {
     return this.device.setPrepSeen();
   }
 
+  /** Purge de la copie du compte (013 FR-005) : file fermée, passe en cours attendue (≤ délai), clés effacées. */
+  async reset() {
+    this.closed = true;
+    if (this.running) await within(this.running, this.timeoutMs);
+    await within(this.tail.then(() => undefined), this.timeoutMs);
+    const keys = [...PRACTICE_DOMAINS.map((k) => practiceKey(this.prefix, k)), `${this.prefix}.dirty`, `${this.prefix}.syncedAt`];
+    for (const k of keys) await SecureStore.deleteItemAsync(k);
+    this.dirty = new Set();
+  }
+
   private async loadDirty() {
     if (!this.dirty) {
       let saved: unknown = null;
@@ -167,7 +191,10 @@ export class SupabasePracticeRepository implements PracticeRepository {
       while (this.queued) {
         const q = this.queued;
         this.queued = null;
-        await this.pass(q.pull).catch(() => undefined);
+        await this.pass(q.pull).then(
+          () => !this.closed && this.status?.report(true),
+          () => !this.closed && this.status?.report(false),
+        );
       }
       this.running = null;
     })();
@@ -175,11 +202,13 @@ export class SupabasePracticeRepository implements PracticeRepository {
   }
 
   private async pass(pull: boolean) {
+    if (this.closed) return;
     const dirty = await this.loadDirty();
     for (const d of DOMAINS) {
       if (!dirty.has(d)) continue;
       const g = this.gen[d];
       await this.push(d);
+      if (this.closed) return;
       if (this.gen[d] === g) {
         dirty.delete(d);
         await this.saveDirty();
@@ -187,8 +216,9 @@ export class SupabasePracticeRepository implements PracticeRepository {
     }
     if (!pull) return;
     const snap = await this.remote.pull(this.uid);
-    await this.serial(() => this.apply(snap, dirty));
-    await SecureStore.setItemAsync(`${this.prefix}.syncedAt`, new Date().toISOString());
+    if (this.closed) return;
+    await this.serial(() => (this.closed ? Promise.resolve() : this.apply(snap, dirty)));
+    if (!this.closed) await SecureStore.setItemAsync(`${this.prefix}.syncedAt`, new Date().toISOString());
   }
 
   private async push(d: Domain) {

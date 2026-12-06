@@ -84,8 +84,10 @@ describe('AtelierScreen', () => {
     expect(sig[0].children).toHaveLength(28);
   });
 
-  it('Mémoire vide : section absente', async () => {
+  it('Mémoire vide : carte « Aucune prise enregistrée » (013)', async () => {
     await mount(DEFAULT_PROGRESS, []);
-    expect(screen.queryByTestId('memory')).toBeNull();
+    expect(screen.getByTestId('memory')).toBeTruthy();
+    expect(screen.getByTestId('memory-empty')).toBeTruthy();
+    expect(screen.getByText('Aucune prise enregistrée')).toBeTruthy();
   });
 });

@@ -11,7 +11,7 @@ const GROQ_KEY = /gsk_[A-Za-z0-9]{20,}/;
 const tracked = execSync('git ls-files --cached --others --exclude-standard', { cwd: ROOT, encoding: 'utf8' })
   .split('\n')
   .filter((f) => f && !f.startsWith('node_modules/') && !/^\.env/.test(path.basename(f)) && fs.existsSync(path.join(ROOT, f)))
-  .filter((f) => /\.(ts|tsx|js|json|md|ya?ml)$/.test(f));
+  .filter((f) => /\.(ts|tsx|m?js|json|md|ya?ml|sql|toml)$/.test(f));
 
 describe('aucun secret dans le dépôt', () => {
   it('.env est ignoré par git', () => {

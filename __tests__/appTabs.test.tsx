@@ -19,7 +19,7 @@ const glass = (on: boolean) => {
 
 async function mount() {
   const { store } = memoryStore();
-  const actions = { signOut: jest.fn(async () => undefined), startPrise: jest.fn() };
+  const actions = { signOut: jest.fn(async () => undefined), deleteAccount: jest.fn(async () => ({ ok: true }) as const), startPrise: jest.fn() };
   const view = await render(
     <GestureHandlerRootView>
       <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } }}>

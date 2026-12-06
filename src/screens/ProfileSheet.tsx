@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import { DELETE_COPY, STATE_COPY } from '../features/states/copy';
+import { useLoad } from '../features/states/useLoad';
 import { formatAnalysed, formatStreak, formatTics, weekDots } from '../features/today/profileStats';
-import { DEFAULT_PREFS, localDate, type Preferences, type ProfileStats } from '../services/practice';
+import { localDate, type Preferences } from '../services/practice';
 import { useServices } from '../services/ServicesProvider';
 import { transparent } from '../theme/theme';
 import { useTheme, useThemePreference } from '../theme/ThemeProvider';
@@ -12,6 +13,8 @@ import { Glass } from '../ui/Glass';
 import { haptic } from '../ui/haptics';
 import { Onde } from '../ui/Onde';
 import { SheetSurface } from '../ui/SheetSurface';
+import { Skeleton } from '../ui/Skeleton';
+import { StateCard } from '../ui/StateCard';
 import { useSessionActions } from '../navigation/session';
 import { Switch } from '../ui/Switch';
 
@@ -37,27 +40,55 @@ const MODE_LABEL = { system: PROFILE_COPY.system, dark: PROFILE_COPY.dark, light
 export function ProfileScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { signOut } = useSessionActions();
+  const { signOut, deleteAccount } = useSessionActions();
   const { mode, setMode } = useThemePreference();
   const { store, practice, biometric } = useServices();
-  const [firstName, setFirstName] = useState<string | null>(null);
-  const [stats, setStats] = useState<ProfileStats | null>(null);
-  const [prefs, setPrefs] = useState<Preferences>(DEFAULT_PREFS);
-  const [bioAvailable, setBioAvailable] = useState(false);
   const today = localDate();
 
-  useFocusEffect(
-    useCallback(() => {
-      store.getProfile().then((p) => setFirstName(p?.firstName ?? null));
-      practice.getStats(today).then(setStats);
-      practice.getPrefs().then(setPrefs);
-      biometric.isAvailable().then(setBioAvailable);
-    }, [store, practice, biometric, today]),
-  );
+  // 013 : squelettes avant la première lecture, erreur ⇒ « Réessayer » ; réglages inactifs tant que non lus.
+  const load = useCallback(async () => {
+    const [profile, stats, prefs, bio] = await Promise.all([
+      store.getProfile(),
+      practice.getStats(today),
+      practice.getPrefs(),
+      biometric.isAvailable().catch(() => false),
+    ]);
+    return { firstName: profile?.firstName ?? null, stats, prefs, bio };
+  }, [store, practice, biometric, today]);
+  const data = useLoad(load);
+  const [prefs, setPrefs] = useState<Preferences | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (data.data) setPrefs(data.data.prefs);
+  }, [data.data]);
+
+  const stats = data.data?.stats ?? null;
+  const firstName = data.data?.firstName ?? null;
+  const bioAvailable = data.data?.bio ?? false;
 
   const updatePrefs = (next: Preferences) => {
     setPrefs(next);
-    practice.setPrefs(next);
+    practice.setPrefs(next).catch(() => undefined);
+  };
+
+  // Suppression (013 FR-001/FR-002) : confirmation native, irréversible ; échec ⇒ alerte, rien n'est purgé.
+  const confirmDelete = () => {
+    haptic.impact();
+    Alert.alert(DELETE_COPY.title, DELETE_COPY.message, [
+      { text: DELETE_COPY.cancel, style: 'cancel' },
+      {
+        text: DELETE_COPY.confirm,
+        style: 'destructive',
+        onPress: async () => {
+          setDeleting(true);
+          const res = await deleteAccount();
+          if (res.ok) return haptic.success();
+          setDeleting(false);
+          Alert.alert(DELETE_COPY.failedTitle, DELETE_COPY.failedMessage);
+        },
+      },
+    ]);
   };
 
   const tiles = stats
@@ -97,6 +128,21 @@ export function ProfileScreen() {
           <Text style={[t.type.caption, { fontSize: t.size.profileSub, color: t.ink2, marginTop: t.space.xs }]}>{PROFILE_COPY.print}</Text>
         </View>
 
+        {data.status === 'error' && <StateCard testID="load-error" label={STATE_COPY.loadError} onRetry={data.reload} />}
+
+        {data.status === 'loading' && (
+          <View
+            testID="profile-loading"
+            accessible
+            accessibilityLabel={STATE_COPY.loading}
+            style={[styles.row, { gap: t.space.s, marginTop: t.space.s - 2 }]}
+          >
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} height={t.size.tileValue * 3} radius={t.size.tileRadius} style={styles.flex} />
+            ))}
+          </View>
+        )}
+
         <View style={[styles.row, { gap: t.space.s, marginTop: t.space.s - 2 }]}>
           {tiles.map((tile) => (
             <Glass key={tile.l} radius={t.size.tileRadius} style={styles.flex}>
@@ -119,7 +165,7 @@ export function ProfileScreen() {
         </View>
 
         <View style={[styles.row, styles.between, { paddingHorizontal: t.space.s - 2, marginTop: t.space.xs - 2 }]}>
-          {weekDots(stats?.doneDates ?? [], today).map((d) => (
+          {stats && weekDots(stats.doneDates, today).map((d) => (
             <View key={d.date} style={[styles.center, { gap: t.space.s - 2 }]}>
               {d.done ? (
                 <LinearGradient
@@ -149,18 +195,19 @@ export function ProfileScreen() {
           <View style={[styles.settingRow, { height: t.size.rowH, paddingHorizontal: t.space.l }, separator]}>
             <Text style={rowText}>{PROFILE_COPY.faceId}</Text>
             <Switch
-              value={prefs.faceIdLock && bioAvailable}
-              disabled={!bioAvailable}
+              value={!!prefs?.faceIdLock && bioAvailable}
+              disabled={!bioAvailable || !prefs}
               accessibilityLabel={PROFILE_COPY.faceId}
-              onChange={(v) => updatePrefs({ ...prefs, faceIdLock: v })}
+              onChange={(v) => prefs && updatePrefs({ ...prefs, faceIdLock: v })}
             />
           </View>
           <View style={[styles.settingRow, { height: t.size.rowH, paddingHorizontal: t.space.l }, separator]}>
             <Text style={rowText}>{PROFILE_COPY.coach}</Text>
             <Switch
-              value={prefs.hapticCoach}
+              value={prefs?.hapticCoach ?? false}
+              disabled={!prefs}
               accessibilityLabel={PROFILE_COPY.coach}
-              onChange={(v) => updatePrefs({ ...prefs, hapticCoach: v })}
+              onChange={(v) => prefs && updatePrefs({ ...prefs, hapticCoach: v })}
             />
           </View>
           <Pressable
@@ -192,6 +239,18 @@ export function ProfileScreen() {
             </View>
           </Glass>
         </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={DELETE_COPY.action}
+          accessibilityState={{ disabled: deleting, busy: deleting }}
+          disabled={deleting}
+          hitSlop={t.space.s}
+          onPress={confirmDelete}
+          style={[styles.centered, { height: t.size.textButton, marginTop: -(t.space.s), opacity: deleting ? t.size.lockedOpacity : 1 }]}
+        >
+          <Text style={[t.type.bodyS, { color: t.magenta }]}>{DELETE_COPY.action}</Text>
+        </Pressable>
       </ScrollView>
     </View>
   );
@@ -202,6 +261,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { alignItems: 'center' },
   centerFill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  centered: { alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row' },
   between: { justifyContent: 'space-between' },
   settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

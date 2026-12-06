@@ -7,10 +7,11 @@ import { localBiometric, type BiometricAuth } from './biometric';
 import { useMicLevel, type MicLevel } from './mic';
 import type { NameRecognizer } from './nameRecognizer';
 import { localPractice, type PracticeRepository } from './practice';
-import { loadGroq } from './groqConfig';
+import { groqEnv, loadGroq } from './groqConfig';
 import { loadSpeechEngine } from './speechEngine';
 import { selectSpeechServices, type SpeechServices } from './speechSelection';
 import { secureStore, type Store } from './store';
+import { createSyncStatus, onlineStatus, type SyncStatus } from './syncStatus';
 
 export type Services = {
   store: Store;
@@ -20,6 +21,8 @@ export type Services = {
   nameRecognizer: NameRecognizer;
   practice: PracticeRepository;
   analyzer: SpeechAnalyzer;
+  /** Statut de synchronisation du compte (013) : pastille « Hors ligne ». */
+  sync: SyncStatus;
 };
 
 const ServicesContext = createContext<Services | null>(null);
@@ -32,20 +35,30 @@ function getDefaultAuth() {
     const { supabase } = require('./supabase') as typeof import('./supabase');
     const { SupabaseAuthService } = require('./supabaseAuth') as typeof import('./supabaseAuth');
     /* eslint-enable @typescript-eslint/no-require-imports */
-    return new SupabaseAuthService(supabase.auth);
+    return new SupabaseAuthService(supabase.auth, { deleteOwnAccount: () => supabase.rpc('delete_own_account') });
   });
   return defaultAuth;
 }
 
+// Jeton de session Supabase pour le proxy Groq (013) ; null sans service ou sans session.
+async function supabaseAccessToken() {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { supabase } = require('./supabase') as typeof import('./supabase');
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
 // Voix (011) : moteur du système s'il est disponible, sinon démonstration ; une instance pour toute l'app.
 let speech: SpeechServices | null = null;
-const getSpeech = () => (speech ??= selectSpeechServices(loadSpeechEngine(), loadGroq()));
+const getSpeech = () =>
+  (speech ??= selectSpeechServices(loadSpeechEngine(), loadGroq(groqEnv, isSupabaseConfigured ? supabaseAccessToken : undefined)));
 
 // Pratique (010) : compte Supabase connecté ⇒ SupabasePracticeRepository (local d'abord), sinon appareil.
-let defaultPractice: PracticeRepository | null = null;
-function getDefaultPractice() {
-  if (!isSupabaseConfigured) return localPractice;
-  defaultPractice ??= (() => {
+// Statut hors ligne (013) partagé par les dépôts de compte ; relance = synchronisation du compte courant.
+let defaultData: { practice: PracticeRepository; sync: SyncStatus } | null = null;
+function getDefaultData() {
+  if (!isSupabaseConfigured) return { practice: localPractice, sync: onlineStatus };
+  defaultData ??= (() => {
     /* eslint-disable @typescript-eslint/no-require-imports */
     const { supabase } = require('./supabase') as typeof import('./supabase');
     const { supabaseRemote } = require('./practiceRemote') as typeof import('./practiceRemote');
@@ -53,13 +66,15 @@ function getDefaultPractice() {
     const { createSessionPractice, supabaseUserId } = require('./sessionPractice') as typeof import('./sessionPractice');
     /* eslint-enable @typescript-eslint/no-require-imports */
     const remote = supabaseRemote(supabase);
-    return createSessionPractice({
+    const sync = createSyncStatus(() => practice.sync());
+    const practice = createSessionPractice({
       local: localPractice,
       getUserId: supabaseUserId(supabase.auth),
-      forUser: (uid) => new SupabasePracticeRepository({ uid, remote, device: localPractice }),
+      forUser: (uid) => new SupabasePracticeRepository({ uid, remote, device: localPractice, status: sync }),
     });
+    return { practice, sync };
   })();
-  return defaultPractice;
+  return defaultData;
 }
 
 // Rafraîchissement de session Supabase seulement au premier plan (recommandation Supabase pour React Native).
@@ -89,7 +104,7 @@ export function ServicesProvider({ children, overrides }: { children: ReactNode;
       auth: getDefaultAuth(),
       biometric: localBiometric,
       mic,
-      practice: getDefaultPractice(),
+      ...getDefaultData(),
       ...getSpeech(),
       ...overrides,
     }),
