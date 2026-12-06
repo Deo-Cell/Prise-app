@@ -1,5 +1,5 @@
 import { COACH_MODEL, createGroqClient, GROQ_BASE_URL, whisperTokens, WHISPER_MODEL, withTimeout, xhrUpload } from '../src/services/groq';
-import { isGroqConfigured, loadGroq } from '../src/services/groqConfig';
+import { isGroqConfigured, isGroqProxy, loadGroq } from '../src/services/groqConfig';
 
 // FormData de React Native (fichier par uri) : remplacé en test par un enregistreur des champs.
 class RecordingForm {
@@ -199,5 +199,50 @@ describe('configuration Groq (012 R8)', () => {
 
   it('Jest : aucune clé dans l’environnement ⇒ analyse sans Groq', () => {
     expect(process.env.EXPO_PUBLIC_GROQ_API_KEY ?? '').toBe('');
+  });
+});
+
+describe('mode proxy Edge Function (013 FR-012)', () => {
+  const PROXY = 'https://projet.supabase.co/functions/v1/groq-coach';
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  it('adresse https sans clé ⇒ proxy ; avec clé ou sans adresse https ⇒ non', () => {
+    expect(isGroqProxy({ baseUrl: PROXY })).toBe(true);
+    expect(isGroqProxy({ apiKey: KEY, baseUrl: PROXY })).toBe(false);
+    expect(isGroqProxy({ baseUrl: 'http://projet.local/groq' })).toBe(false);
+    expect(isGroqProxy({ baseUrl: 'https://your-project.supabase.co/functions/v1/groq-coach' })).toBe(false);
+    expect(isGroqProxy({})).toBe(false);
+  });
+
+  it('proxy sans source de session ⇒ pas de client', () => {
+    expect(loadGroq({ baseUrl: PROXY })).toBeNull();
+  });
+
+  it('coach : jeton de session en Authorization, aucune clé Groq', async () => {
+    const f = jest.fn(async (..._args: unknown[]) => ok({ choices: [{ message: { content: '{"a":1}' } }] }));
+    globalThis.fetch = f as unknown as typeof fetch;
+    const groq = loadGroq({ baseUrl: PROXY }, async () => 'jwt-session');
+    expect(await groq!.chatJson([{ role: 'user', content: 'x' }])).toEqual({ a: 1 });
+    const [url, init] = f.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${PROXY}/chat/completions`);
+    expect(init.headers).toEqual({ Authorization: 'Bearer jwt-session', 'Content-Type': 'application/json' });
+  });
+
+  it('sans session au moment de l’appel ⇒ rejet (repli de l’analyseur), aucune requête', async () => {
+    const f = jest.fn();
+    globalThis.fetch = f as unknown as typeof fetch;
+    const groq = loadGroq({ baseUrl: PROXY }, async () => null);
+    await expect(groq!.chatJson([{ role: 'user', content: 'x' }])).rejects.toThrow('session absente');
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('en-têtes dynamiques aussi pour Whisper', async () => {
+    const upload = jest.fn(async (..._args: unknown[]) => ok({ text: '', words: [] }));
+    const groq = createGroqClient({ baseUrl: PROXY, headers: async () => ({ Authorization: 'Bearer jwt-2' }), upload });
+    await groq.transcribe('file:///p.m4a');
+    expect((upload.mock.calls[0] as [string, { headers: Record<string, string> }])[1].headers).toEqual({ Authorization: 'Bearer jwt-2' });
   });
 });

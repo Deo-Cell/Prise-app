@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { STATE_COPY } from '../features/states/copy';
+import { useLoad } from '../features/states/useLoad';
 import { TODAY_COPY } from '../features/today/copy';
 import { durationProgress, formatDuration, levelProgress, nextDuration, nextLevel } from '../features/today/dials';
 import { nextTopic, topicOfDay, TOPICS } from '../features/today/topics';
-import { DEFAULT_SETTINGS, localDate, type PracticeSettings, type TopicState } from '../services/practice';
+import { localDate, type PracticeSettings, type TopicState } from '../services/practice';
 import { useServices } from '../services/ServicesProvider';
 import { useTheme } from '../theme/ThemeProvider';
 import { Ambient } from '../ui/Ambient';
@@ -14,8 +15,11 @@ import { Enter } from '../ui/Enter';
 import { Glass } from '../ui/Glass';
 import { haptic } from '../ui/haptics';
 import { Logo } from '../ui/Logo';
+import { OfflinePill } from '../ui/OfflinePill';
 import { Onde } from '../ui/Onde';
 import { Seal } from '../ui/Seal';
+import { Skeleton } from '../ui/Skeleton';
+import { StateCard } from '../ui/StateCard';
 import type { PriseParams } from '../navigation/types';
 
 type Props = {
@@ -24,50 +28,62 @@ type Props = {
   sealProgress: number;
   /** Initiale du prénom pour le Sceau (005) ; vide sans prénom. */
   initial: string;
+  /** Synchronisation du compte en échec (013) : pastille « Hors ligne ». */
+  offline?: boolean;
 };
 
 // Aujourd'hui — sujet du jour, molettes Durée/Niveau, l'Onde qui lance la prise (contracts/ui.md).
-export function TodayScreen({ onStart, onOpenProfile, sealProgress, initial }: Props) {
+export function TodayScreen({ onStart, onOpenProfile, sealProgress, initial, offline = false }: Props) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { practice } = useServices();
-  const [settings, setSettings] = useState<PracticeSettings>(DEFAULT_SETTINGS);
-  const [topic, setTopic] = useState<TopicState>({ index: 0, date: localDate() });
+  const [settings, setSettings] = useState<PracticeSettings | null>(null);
+  const [topic, setTopic] = useState<TopicState | null>(null);
 
-  const refreshTopicOfDay = useCallback(async () => {
+  const topicOfToday = useCallback(async () => {
     const stored = await practice.getTopic();
     const today = topicOfDay(stored, localDate());
-    setTopic(today);
     if (today !== stored) await practice.setTopic(today);
+    return today;
   }, [practice]);
 
-  // Retour d'une prise (« → » = sujet suivant) : le sujet est relu à chaque focus (008 FR-017).
-  useFocusEffect(
-    useCallback(() => {
-      refreshTopicOfDay();
-    }, [refreshTopicOfDay]),
-  );
+  // Retour d'une prise (« → » = sujet suivant) : sujet et réglages relus à chaque focus (008 FR-017) ;
+  // 013 : rien d'affiché avant la première lecture (squelettes), erreur ⇒ « Réessayer ».
+  const load = useCallback(async () => {
+    const [today, s] = await Promise.all([topicOfToday(), practice.getSettings()]);
+    return { topic: today, settings: s };
+  }, [practice, topicOfToday]);
+  const data = useLoad(load);
 
   useEffect(() => {
-    practice.getSettings().then(setSettings);
+    if (!data.data) return;
+    setTopic(data.data.topic);
+    setSettings(data.data.settings);
+  }, [data.data]);
+
+  useEffect(() => {
     // Changement de jour pendant que l'app est ouverte.
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && refreshTopicOfDay());
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && topicOfToday().then(setTopic, () => undefined));
     return () => sub.remove();
-  }, [practice, refreshTopicOfDay]);
+  }, [topicOfToday]);
+
+  const ready = data.status !== 'error' && !!settings && !!topic;
 
   const updateSettings = (next: PracticeSettings) => {
     setSettings(next);
-    practice.setSettings(next);
+    practice.setSettings(next).catch(() => undefined);
   };
 
   const onRefresh = () => {
+    if (!topic) return;
     haptic.tap();
     const next = nextTopic(topic);
     setTopic(next);
-    practice.setTopic(next);
+    practice.setTopic(next).catch(() => undefined);
   };
 
   const onOnde = () => {
+    if (!ready) return;
     haptic.impact();
     onStart({ topic: TOPICS[topic.index], durationSec: settings.durationSec, level: settings.level });
   };
@@ -87,62 +103,90 @@ export function TodayScreen({ onStart, onOpenProfile, sealProgress, initial }: P
             <Logo size={t.size.todayLogo} />
             <Text style={brand}>{TODAY_COPY.brand}</Text>
           </View>
-          <Seal progress={sealProgress} initial={initial} onPress={onOpenProfile} accessibilityLabel={TODAY_COPY.sealA11y} />
+          <View style={[styles.row, { gap: t.space.s }]}>
+            {offline && <OfflinePill />}
+            <Seal progress={sealProgress} initial={initial} onPress={onOpenProfile} accessibilityLabel={TODAY_COPY.sealA11y} />
+          </View>
         </View>
 
-        <View style={{ marginTop: t.size.topicTop, gap: t.size.topicGap }}>
-          <View style={styles.header}>
-            <Text style={[t.type.caption, { fontSize: t.size.topicLabel, color: t.ink2 }]}>{TODAY_COPY.label}</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={TODAY_COPY.refreshA11y}
-              hitSlop={(t.size.hitMin - t.size.refresh) / 2}
-              onPress={onRefresh}
-            >
-              <Glass radius={t.size.refresh / 2} style={{ width: t.size.refresh, height: t.size.refresh }}>
-                <View style={styles.center}>
-                  <Text style={[t.type.bodyS, { fontSize: t.size.refreshGlyph, color: t.ink2 }]}>{TODAY_COPY.refreshGlyph}</Text>
-                </View>
-              </Glass>
-            </Pressable>
+        {data.status === 'error' && (
+          <View style={{ marginTop: t.size.topicTop }}>
+            <StateCard testID="load-error" label={STATE_COPY.loadError} onRetry={data.reload} />
           </View>
-          <Enter key={topic.index}>
-            <Text
-              style={[
-                t.type.titleM,
-                {
-                  fontSize: t.size.topic,
-                  lineHeight: Math.round(t.size.topic * 1.14),
-                  letterSpacing: t.size.topic * -0.025,
-                  color: t.ink,
-                },
-              ]}
-              numberOfLines={5}
-              adjustsFontSizeToFit
-            >
-              {TOPICS[topic.index]}
-            </Text>
-          </Enter>
-        </View>
+        )}
+
+        {data.status !== 'error' && !ready && (
+          <View testID="today-loading" accessible accessibilityLabel={STATE_COPY.loading} style={{ marginTop: t.size.topicTop, gap: t.size.topicGap }}>
+            <Skeleton width="40%" height={t.size.skeletonLine} />
+            <Skeleton height={t.size.topic} />
+            <Skeleton width="70%" height={t.size.topic} />
+          </View>
+        )}
+
+        {ready && (
+          <View style={{ marginTop: t.size.topicTop, gap: t.size.topicGap }}>
+            <View style={styles.header}>
+              <Text style={[t.type.caption, { fontSize: t.size.topicLabel, color: t.ink2 }]}>{TODAY_COPY.label}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={TODAY_COPY.refreshA11y}
+                hitSlop={(t.size.hitMin - t.size.refresh) / 2}
+                onPress={onRefresh}
+              >
+                <Glass radius={t.size.refresh / 2} style={{ width: t.size.refresh, height: t.size.refresh }}>
+                  <View style={styles.center}>
+                    <Text style={[t.type.bodyS, { fontSize: t.size.refreshGlyph, color: t.ink2 }]}>{TODAY_COPY.refreshGlyph}</Text>
+                  </View>
+                </Glass>
+              </Pressable>
+            </View>
+            <Enter key={topic.index}>
+              <Text
+                style={[
+                  t.type.titleM,
+                  {
+                    fontSize: t.size.topic,
+                    lineHeight: Math.round(t.size.topic * 1.14),
+                    letterSpacing: t.size.topic * -0.025,
+                    color: t.ink,
+                  },
+                ]}
+                numberOfLines={5}
+                adjustsFontSizeToFit
+              >
+                {TOPICS[topic.index]}
+              </Text>
+            </Enter>
+          </View>
+        )}
 
         <View style={styles.flex} />
 
-        <View style={[styles.row, { gap: t.space.m }]}>
-          <Dial
-            label={TODAY_COPY.duration}
-            value={formatDuration(settings.durationSec)}
-            progress={durationProgress(settings.durationSec)}
-            accessibilityLabel={TODAY_COPY.duration}
-            onPress={() => updateSettings({ ...settings, durationSec: nextDuration(settings.durationSec) })}
-          />
-          <Dial
-            label={TODAY_COPY.level}
-            value={String(settings.level)}
-            progress={levelProgress(settings.level)}
-            accessibilityLabel={TODAY_COPY.level}
-            onPress={() => updateSettings({ ...settings, level: nextLevel(settings.level) })}
-          />
-        </View>
+        {!ready && data.status !== 'error' && (
+          <View style={[styles.row, { gap: t.space.m }]}>
+            <Skeleton height={t.size.dialH} radius={t.size.dialRadius} style={styles.flex} />
+            <Skeleton height={t.size.dialH} radius={t.size.dialRadius} style={styles.flex} />
+          </View>
+        )}
+
+        {ready && (
+          <View style={[styles.row, { gap: t.space.m }]}>
+            <Dial
+              label={TODAY_COPY.duration}
+              value={formatDuration(settings.durationSec)}
+              progress={durationProgress(settings.durationSec)}
+              accessibilityLabel={TODAY_COPY.duration}
+              onPress={() => updateSettings({ ...settings, durationSec: nextDuration(settings.durationSec) })}
+            />
+            <Dial
+              label={TODAY_COPY.level}
+              value={String(settings.level)}
+              progress={levelProgress(settings.level)}
+              accessibilityLabel={TODAY_COPY.level}
+              onPress={() => updateSettings({ ...settings, level: nextLevel(settings.level) })}
+            />
+          </View>
+        )}
 
         <View style={[styles.center, { height: t.size.orbZone, flex: 0 }]}>
           <Onde size={t.size.todayOrb} mode="idle" onPress={onOnde} accessibilityLabel={TODAY_COPY.startA11y} />

@@ -1,10 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isValidEmail } from '../features/seuil/email';
-import { RESEND_AFTER_MS, type AuthService, type SendResult, type VerifyResult } from './auth';
+import { RESEND_AFTER_MS, type AuthService, type DeleteResult, type SendResult, type VerifyResult } from './auth';
 
 export type OtpAuthClient = Pick<SupabaseClient['auth'], 'signInWithOtp' | 'verifyOtp' | 'signOut'>;
 
 type AuthErrorLike = { code?: string; status?: number; name?: string } | null;
+
+/** Appel de la RPC `delete_own_account` (013) : `supabase.rpc('delete_own_account')`. */
+export type DeleteOwnAccount = () => PromiseLike<{ error: { message: string; code?: string } | null }>;
 
 const OTP_EXPIRY_MS = 3_600_000; // expiration par défaut des codes Supabase
 
@@ -18,12 +21,19 @@ export class SupabaseAuthService implements AuthService {
   private now: () => number;
   private expiryMs: number;
 
+  private deleteOwnAccount: DeleteOwnAccount | null;
+
   constructor(
     private auth: OtpAuthClient,
-    { now = Date.now, expiryMs = OTP_EXPIRY_MS }: { now?: () => number; expiryMs?: number } = {},
+    {
+      now = Date.now,
+      expiryMs = OTP_EXPIRY_MS,
+      deleteOwnAccount = null,
+    }: { now?: () => number; expiryMs?: number; deleteOwnAccount?: DeleteOwnAccount | null } = {},
   ) {
     this.now = now;
     this.expiryMs = expiryMs;
+    this.deleteOwnAccount = deleteOwnAccount;
   }
 
   async sendCode(raw: string): Promise<SendResult> {
@@ -56,5 +66,23 @@ export class SupabaseAuthService implements AuthService {
 
   async signOut() {
     await this.auth.signOut();
+  }
+
+  // RPC puis fermeture locale : le jeton n'a plus d'utilisateur côté serveur (013 R1).
+  async deleteAccount(): Promise<DeleteResult> {
+    if (!this.deleteOwnAccount) return { ok: false, reason: 'failed' };
+    let error: { message: string; code?: string } | null;
+    try {
+      ({ error } = await this.deleteOwnAccount());
+    } catch {
+      return { ok: false, reason: 'offline' };
+    }
+    if (error) return { ok: false, reason: /fetch|network/i.test(error.message) ? 'offline' : 'failed' };
+    try {
+      await this.auth.signOut({ scope: 'local' });
+    } catch {
+      // Session locale déjà invalide : rien à fermer.
+    }
+    return { ok: true };
   }
 }

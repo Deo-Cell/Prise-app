@@ -20,6 +20,8 @@ export interface GroqClient {
 }
 
 type Fetch = typeof fetch;
+/** En-têtes d'authentification, lus à chaque requête : clé Groq (direct) ou jeton de session (proxy, 013). */
+export type AuthHeaders = () => Promise<Record<string, string>>;
 /** Réponse HTTP minimale commune à `fetch` et à l'envoi XHR. */
 export type HttpResponse = { ok: boolean; status: number; json(): Promise<unknown> };
 /** Envoi multipart d'un fichier local. */
@@ -64,17 +66,19 @@ const audioType = (uri: string) => {
 
 export function createGroqClient({
   apiKey,
+  headers,
   baseUrl = GROQ_BASE_URL,
   fetch: doFetch = globalThis.fetch,
   upload = xhrUpload,
 }: {
-  apiKey: string;
+  apiKey?: string;
+  headers?: AuthHeaders;
   baseUrl?: string;
   fetch?: Fetch;
   upload?: Upload;
 }): GroqClient {
   const base = baseUrl.replace(/\/+$/, '');
-  const auth = { Authorization: `Bearer ${apiKey}` };
+  const auth: AuthHeaders = headers ?? (async () => ({ Authorization: `Bearer ${apiKey ?? ''}` }));
   return {
     async transcribe(uri, { signal } = {}) {
       const form = new FormData();
@@ -86,7 +90,7 @@ export function createGroqClient({
       form.append('timestamp_granularities[]', 'word');
       form.append('temperature', '0');
       form.append('prompt', WHISPER_PROMPT);
-      const res = await upload(`${base}/audio/transcriptions`, { headers: auth, body: form, signal });
+      const res = await upload(`${base}/audio/transcriptions`, { headers: await auth(), body: form, signal });
       if (!res.ok) throw await failure(res, 'transcription');
       const data = (await res.json()) as { text?: unknown; words?: unknown };
       const words = Array.isArray(data.words)
@@ -100,7 +104,7 @@ export function createGroqClient({
     async chatJson(messages, { signal } = {}) {
       const res = await doFetch(`${base}/chat/completions`, {
         method: 'POST',
-        headers: { ...auth, 'Content-Type': 'application/json' },
+        headers: { ...(await auth()), 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: COACH_MODEL, messages, temperature: 0.3, reasoning_effort: 'low', response_format: { type: 'json_object' } }),
         signal,
       });

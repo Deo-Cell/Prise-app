@@ -1,0 +1,97 @@
+# 013 FR-015 — Parcours principal de bout en bout (Maestro).
+# Pré-requis : build de développement en mode démo (sans EXPO_PUBLIC_SUPABASE_* ⇒ code e-mail 482916),
+#   puis `maestro test .maestro/parcours-principal.yaml`.
+# Le Seuil demande le prénom à la voix : dire un prénom quand l'Onde écoute (micro du Mac sur simulateur).
+appId: com.deo55.eloquence-app
+name: Parcours principal — Seuil → Aujourd'hui → Prise → Retour → Atelier → Profil
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+
+# Splash ⇒ Seuil
+- tapOn:
+    id: "splash"
+- extendedWaitUntil:
+    visible:
+      id: "seuil"
+    timeout: 10000
+
+# Prénom à la voix
+- tapOn: "Dire mon prénom"
+- tapOn: "Dire mon prénom"
+- extendedWaitUntil:
+    visible: "Utiliser un e-mail"
+    timeout: 20000
+
+# Connexion par e-mail (code de démonstration)
+- tapOn: "Utiliser un e-mail"
+- tapOn: "nom@exemple.fr"
+- inputText: "maestro@exemple.fr"
+- tapOn: "Recevoir le code"
+- extendedWaitUntil:
+    visible:
+      id: "code-input"
+    timeout: 10000
+- tapOn:
+    id: "code-input"
+- inputText: "482916"
+
+# Aujourd'hui (chargement terminé : l'Onde lance la Prise)
+- extendedWaitUntil:
+    visible:
+      id: "today"
+    timeout: 10000
+- assertNotVisible:
+    id: "today-loading"
+- tapOn: "Démarrer la prise"
+
+# Prise ⇒ Terminer ⇒ Retour
+- extendedWaitUntil:
+    visible:
+      id: "prise"
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 6000
+- tapOn: "Terminer"
+- extendedWaitUntil:
+    visible:
+      id: "retour"
+    timeout: 20000
+- assertVisible:
+    id: "score"
+- tapOn: "Sujet suivant"
+
+# Atelier : la prise est dans la Mémoire
+- extendedWaitUntil:
+    visible:
+      id: "today"
+    timeout: 5000
+- tapOn: "Atelier"
+- extendedWaitUntil:
+    visible:
+      id: "atelier"
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: "memory"
+    direction: DOWN
+- assertNotVisible:
+    id: "memory-empty"
+
+# Profil (Sceau) ⇒ suppression du compte ⇒ Seuil
+- tapOn: "Profil"
+- extendedWaitUntil:
+    visible:
+      id: "profile"
+    timeout: 5000
+- scrollUntilVisible:
+    element: "Supprimer le compte"
+    direction: DOWN
+- tapOn: "Supprimer le compte"
+- tapOn: "Supprimer"
+- extendedWaitUntil:
+    visible:
+      id: "seuil"
+    timeout: 10000

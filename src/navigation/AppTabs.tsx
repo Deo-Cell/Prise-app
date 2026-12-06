@@ -1,14 +1,15 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { createNativeBottomTabNavigator } from '@react-navigation/bottom-tabs/unstable';
-import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useLoad } from '../features/states/useLoad';
 import { TODAY_COPY } from '../features/today/copy';
-import type { PastPrise } from '../features/atelier/memory';
 import { DEFAULT_PROGRESS, stationOf, type AtelierProgress, type DefiRef, type StationId } from '../features/atelier/stations';
 import { AtelierScreen } from '../screens/AtelierScreen';
 import { TodayScreen } from '../screens/TodayScreen';
-import { DEFAULT_SETTINGS, localDate } from '../services/practice';
+import { localDate } from '../services/practice';
 import { useServices } from '../services/ServicesProvider';
+import { useOffline } from '../services/syncStatus';
 import { font, transparent } from '../theme/theme';
 import { useTheme } from '../theme/ThemeProvider';
 import { FloatingDock } from '../ui/FloatingDock';
@@ -29,57 +30,62 @@ const DockTabs = createBottomTabNavigator<TabParamList>();
 
 // Aujourd'hui : Sceau (progression + initiale) rafraîchi à chaque retour (fermeture du Profil, fin de Prise).
 function TodayRoute() {
+  const { sync } = useServices();
   const { startPrise } = useSessionActions();
   const navigation = useNavigation();
   const seal = useSealState();
+  const offline = useOffline(sync);
   return (
     <TodayScreen
       onStart={startPrise}
       onOpenProfile={() => navigation.navigate('Profile')}
       sealProgress={seal.progress}
       initial={seal.initial}
+      offline={offline}
     />
   );
 }
 
 // Atelier : progression et Mémoire relues au focus (retour de Prise ⇒ défi coché), station choisie persistée.
+// 013 : squelettes avant la première lecture (aucune progression par défaut), erreur ⇒ « Réessayer ».
 function AtelierRoute() {
-  const { practice } = useServices();
+  const { practice, sync } = useServices();
   const { startPrise } = useSessionActions();
   const navigation = useNavigation();
   const seal = useSealState();
-  const [progress, setProgress] = useState<AtelierProgress>(DEFAULT_PROGRESS);
-  const [history, setHistory] = useState<PastPrise[]>([]);
-  const [level, setLevel] = useState(DEFAULT_SETTINGS.level);
+  const offline = useOffline(sync);
   const today = localDate();
+  const load = useCallback(async () => {
+    const [progress, history, settings] = await Promise.all([practice.getAtelier(), practice.getHistory(today), practice.getSettings()]);
+    return { progress, history, level: settings.level };
+  }, [practice, today]);
+  const data = useLoad(load);
+  const [progress, setProgress] = useState<AtelierProgress | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      let alive = true;
-      practice.getAtelier().then((p) => alive && setProgress(p));
-      practice.getHistory(today).then((h) => alive && setHistory(h));
-      practice.getSettings().then((s) => alive && setLevel(s.level));
-      return () => {
-        alive = false;
-      };
-    }, [practice, today]),
-  );
+  useEffect(() => {
+    if (data.data) setProgress(data.data.progress);
+  }, [data.data]);
 
   const onSelect = (id: StationId) => {
+    if (!progress) return;
     const next = { ...progress, selected: id };
     setProgress(next);
-    practice.setAtelier(next);
+    practice.setAtelier(next).catch(() => undefined);
   };
 
   const onStartDefi = (defi: DefiRef) => {
+    if (!data.data) return;
     const d = stationOf(defi.station).defis[defi.index];
-    startPrise({ topic: d.title, durationSec: d.durationSec, level, defi });
+    startPrise({ topic: d.title, durationSec: d.durationSec, level: data.data.level, defi });
   };
 
   return (
     <AtelierScreen
-      progress={progress}
-      history={history}
+      status={data.status === 'ready' && !progress ? 'loading' : data.status}
+      onRetry={data.reload}
+      offline={offline}
+      progress={progress ?? DEFAULT_PROGRESS}
+      history={data.data?.history ?? []}
       today={today}
       sealProgress={seal.progress}
       initial={seal.initial}

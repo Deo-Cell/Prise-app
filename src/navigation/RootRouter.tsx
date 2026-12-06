@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { NavigationContainer, useFocusEffect, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { completeDefi, stationOf } from '../features/atelier/stations';
+import type { PriseResult } from '../features/prise/analysis';
 import { nextTopic, topicOfDay } from '../features/today/topics';
 import { CoachSheet } from '../screens/CoachSheet';
 import { PrepSheet } from '../screens/PrepSheet';
+import { PriseErrorScreen } from '../screens/PriseErrorScreen';
 import { PriseScreen, type PriseOutcome } from '../screens/PriseScreen';
 import { RetourScreen } from '../screens/RetourScreen';
 import { TranscriptSheet } from '../screens/TranscriptSheet';
-import { localDate } from '../services/practice';
+import { DEFAULT_PREFS, localDate } from '../services/practice';
 import { ProfileScreen } from '../screens/ProfileSheet';
 import { SplashScreen } from '../screens/SplashScreen';
 import { useServices } from '../services/ServicesProvider';
@@ -37,7 +39,13 @@ export function RootRouter() {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([store.getSession(), store.getProfile(), practice.getPrefs(), biometric.isAvailable()]).then(
+    // Lecture tolérante (013) : une erreur de stockage ne bloque jamais le démarrage (Seuil ou onglets, sans verrou).
+    Promise.all([
+      store.getSession().catch(() => null),
+      store.getProfile().catch(() => null),
+      practice.getPrefs().catch(() => DEFAULT_PREFS),
+      biometric.isAvailable().catch(() => false),
+    ]).then(
       ([session, profile, prefs, bio]) => {
         if (!alive) return;
         setSignedIn(!!session && !!profile);
@@ -63,13 +71,25 @@ export function RootRouter() {
     setSignedIn(false);
   }, [store, auth]);
 
+  // Suppression du compte (013 FR-005) : serveur d'abord ; succès ⇒ purge (uid encore connu), session fermée, Seuil.
+  const deleteAccount = useCallback(async () => {
+    const res = await auth.deleteAccount().catch(() => ({ ok: false, reason: 'failed' }) as const);
+    if (!res.ok) return res;
+    await practice.reset().catch(() => undefined);
+    await auth.signOut().catch(() => undefined);
+    await store.clearAccount();
+    setSignedIn(false);
+    return res;
+  }, [store, auth, practice]);
+
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
   const actions = useMemo<SessionActions>(
     () => ({
       signOut,
+      deleteAccount,
       startPrise: (p: PriseParams) => navigationRef.isReady() && navigationRef.navigate('Prise', p),
     }),
-    [signOut, navigationRef],
+    [signOut, deleteAccount, navigationRef],
   );
 
   const theme = useMemo(() => navigationTheme(t), [t]);
@@ -163,26 +183,61 @@ export function RootRouter() {
 }
 
 // Prise plein écran : fermée uniquement par « Terminer » ou la fin de durée (004 FR-017) ; le Retour la remplace.
+// Erreur d'analyse ou d'enregistrement (013 FR-008) : écran « Analyse impossible » ; les étapes réussies ne sont pas rejouées.
+type PriseSteps = { result?: PriseResult; saved?: boolean; done?: boolean; defi?: boolean };
+
 function PriseRoute({ route, navigation }: NativeStackScreenProps<RootStackParamList, 'Prise'>) {
   const { practice, analyzer } = useServices();
   const prise = route.params;
-  const onFinish = async ({ elapsedSec, uri, envelope }: PriseOutcome) => {
-    const result = await analyzer.analyze({ elapsedSec, durationSec: prise.durationSec, uri, envelope, topic: prise.topic, level: prise.level });
-    // Fin de prise (008 FR-018, 010 FR-012) : Mémoire (durée parlée, tics), jour fait (Sceau complet, série), défi coché.
-    const today = localDate();
-    await practice.addHistory({
-      date: today,
-      topic: prise.topic,
-      score: result.score,
-      seed: elapsedSec % 10,
-      durationSec: Math.round(result.spokenSec),
-      tics: result.tics,
-    });
-    await practice.markDone(today);
-    if (prise.defi) await practice.setAtelier(completeDefi(await practice.getAtelier(), prise.defi));
-    navigation.replace('Retour', { prise, result, uri });
+  const steps = useRef<PriseSteps>({});
+  const [failed, setFailed] = useState<{ outcome: PriseOutcome; busy: boolean } | null>(null);
+
+  const finish = async (outcome: PriseOutcome) => {
+    const { elapsedSec, uri, envelope } = outcome;
+    const s = steps.current;
+    try {
+      s.result ??= await analyzer.analyze({ elapsedSec, durationSec: prise.durationSec, uri, envelope, topic: prise.topic, level: prise.level });
+      const result = s.result;
+      // Fin de prise (008 FR-018, 010 FR-012) : Mémoire (durée parlée, tics), jour fait (Sceau complet, série), défi coché.
+      const today = localDate();
+      if (!s.saved) {
+        await practice.addHistory({
+          date: today,
+          topic: prise.topic,
+          score: result.score,
+          seed: elapsedSec % 10,
+          durationSec: Math.round(result.spokenSec),
+          tics: result.tics,
+        });
+        s.saved = true;
+      }
+      if (!s.done) {
+        await practice.markDone(today);
+        s.done = true;
+      }
+      if (prise.defi && !s.defi) {
+        await practice.setAtelier(completeDefi(await practice.getAtelier(), prise.defi));
+        s.defi = true;
+      }
+      navigation.replace('Retour', { prise, result, uri });
+    } catch {
+      setFailed({ outcome, busy: false });
+    }
   };
-  return <PriseScreen params={prise} onFinish={onFinish} />;
+
+  if (failed) {
+    return (
+      <PriseErrorScreen
+        busy={failed.busy}
+        onRetry={() => {
+          setFailed({ ...failed, busy: true });
+          finish(failed.outcome);
+        }}
+        onClose={() => navigation.goBack()}
+      />
+    );
+  }
+  return <PriseScreen params={prise} onFinish={finish} />;
 }
 
 // Retour : « Reprendre » relance la même prise ; « → » ferme et passe au sujet suivant (sujet du jour) — 008 FR-017.

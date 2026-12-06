@@ -329,6 +329,13 @@ export const size = {
   switchInset: 2,
   rowH: 54,
   rowText: 16,
+  // États non nominaux (013)
+  skeletonDim: 0.45,
+  skeletonPulse: 1100,
+  skeletonLine: 22,
+  offlineH: 28,
+  offlineDot: 6,
+  offlineText: 12,
   // Lentille du Dock (003 research R5)
   lensStretchMax: 0.25,
   lensSquash: 0.4,

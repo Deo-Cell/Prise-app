@@ -2,7 +2,7 @@ import { MockAuthService } from '../src/services/auth';
 import { isConfigured, selectAuthService } from '../src/services/authSelection';
 
 const real = { url: 'https://exemple-projet.supabase.co', anonKey: 'sb_publishable_xyz' };
-const fake = { sendCode: jest.fn(), verifyCode: jest.fn(), signOut: jest.fn() };
+const fake = { sendCode: jest.fn(), verifyCode: jest.fn(), signOut: jest.fn(), deleteAccount: jest.fn() };
 
 describe('sélection du service de comptes', () => {
   it.each([

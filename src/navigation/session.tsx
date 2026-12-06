@@ -1,7 +1,13 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import type { DeleteResult } from '../services/auth';
 import type { PriseParams } from './types';
 
-export type SessionActions = { signOut: () => Promise<void>; startPrise: (p: PriseParams) => void };
+export type SessionActions = {
+  signOut: () => Promise<void>;
+  /** Suppression définitive du compte (013) : succès ⇒ purge locale puis Seuil. */
+  deleteAccount: () => Promise<DeleteResult>;
+  startPrise: (p: PriseParams) => void;
+};
 
 const SessionContext = createContext<SessionActions | null>(null);
 

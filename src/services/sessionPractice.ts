@@ -25,8 +25,13 @@ const METHODS = [
   'setPrepSeen',
 ] as const satisfies readonly (keyof PracticeRepository)[];
 
+const LAST_UID = 'prise.uid';
+
+/** Dépôt de session : délégation + synchronisation à la demande (pastille « Hors ligne », 013). */
+export type SessionPractice = PracticeRepository & { sync(): Promise<void> };
+
 // Bascule transparente (010 FR-001/FR-002) : compte connecté ⇒ son dépôt (un par compte), sinon stockage de l'appareil.
-export function createSessionPractice({ local, getUserId, forUser }: Options): PracticeRepository {
+export function createSessionPractice({ local, getUserId, forUser }: Options): SessionPractice {
   const accounts = new Map<string, PracticeRepository>();
   const target = async () => {
     const uid = await getUserId().catch(() => null);
@@ -40,10 +45,25 @@ export function createSessionPractice({ local, getUserId, forUser }: Options): P
       const repo = await target();
       return (repo[m] as (...a: unknown[]) => Promise<unknown>).apply(repo, args);
     };
-  return Object.fromEntries(METHODS.map((m) => [m, delegate(m)])) as unknown as PracticeRepository;
+  const methods = Object.fromEntries(METHODS.map((m) => [m, delegate(m)])) as unknown as PracticeRepository;
+  return {
+    ...methods,
+    async sync() {
+      const repo = (await target()) as PracticeRepository & { sync?: () => Promise<void> };
+      await repo.sync?.();
+    },
+    // Suppression du compte (013 FR-005) : copie du compte, données de l'appareil et dernier uid connu.
+    async reset() {
+      const uid = await getUserId().catch(() => null);
+      if (uid) {
+        await (accounts.get(uid) ?? forUser(uid)).reset();
+        accounts.delete(uid);
+      }
+      await local.reset();
+      await SecureStore.deleteItemAsync(LAST_UID);
+    },
+  };
 }
-
-const LAST_UID = 'prise.uid';
 
 type SessionAuth = Pick<SupabaseClient['auth'], 'getSession'>;
 
