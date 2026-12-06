@@ -1,3 +1,4 @@
+import { requireOptionalNativeModule } from 'expo';
 import type { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 
 // Moteur de reconnaissance du système (011 R2) : sous-ensemble du module, remplaçable par un faux moteur en test.
@@ -10,6 +11,8 @@ export const SPEECH_LANG = 'fr-FR';
 
 /** Module natif absent (Expo Go, Jest) ou reconnaissance indisponible ⇒ null : services de démonstration. */
 export function loadSpeechEngine(): SpeechEngine | null {
+  // Expo Go n'embarque pas le module : on teste sa présence avant l'import, qui lèverait une erreur rouge.
+  if (!requireOptionalNativeModule('ExpoSpeechRecognition')) return null;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { ExpoSpeechRecognitionModule: engine } = require('expo-speech-recognition') as typeof import('expo-speech-recognition');
