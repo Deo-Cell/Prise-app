@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatClock, liveDots, PREP_LETTERS } from '../features/prise/clock';
+import type { LevelSample } from '../features/prise/transcript';
 import type { PriseParams } from '../navigation/types';
 import { useServices } from '../services/ServicesProvider';
 import { transparent } from '../theme/theme';
@@ -23,7 +24,8 @@ export const PRISE_COPY = {
 
 const TICK_MS = 100;
 
-export type PriseOutcome = { elapsedSec: number; uri: string | null };
+/** `envelope` : niveau de voix relevé pendant l'enregistrement (énergie des mots, 011). */
+export type PriseOutcome = { elapsedSec: number; uri: string | null; envelope: LevelSample[] };
 
 type Props = { params: PriseParams; onFinish: (o: PriseOutcome) => void };
 
@@ -36,6 +38,7 @@ export function PriseScreen({ params, onFinish }: Props) {
   const [elapsed, setElapsed] = useState(0);
   const [paused, setPaused] = useState(false);
   const [listening, setListening] = useState(false);
+  const [finished, setFinished] = useState(false); // analyse en cours : Onde au repos (011 FR-013)
   const acc = useRef(0); // secondes cumulées avant la reprise courante
   const since = useRef<number | null>(Date.now());
   const done = useRef(false);
@@ -47,9 +50,11 @@ export function PriseScreen({ params, onFinish }: Props) {
     done.current = true;
     const e = Math.min(durationSec, now());
     since.current = null;
+    setFinished(true);
     const uri = listening ? await mic.stop() : null;
+    const envelope = listening ? mic.envelope() : [];
     haptic.success();
-    onFinish({ elapsedSec: e, uri });
+    onFinish({ elapsedSec: e, uri, envelope });
   }, [durationSec, now, listening, mic, onFinish]);
 
   // Départ : impact, micro si autorisé (sinon chrono seul, 008 US1-6).
@@ -124,7 +129,7 @@ export function PriseScreen({ params, onFinish }: Props) {
         </Text>
 
         <View style={styles.orb}>
-          <Onde size={t.size.priseOrb} mode={listening && !paused ? 'live' : 'idle'} level={mic.level} accessibilityLabel={PRISE_COPY.onde} />
+          <Onde size={t.size.priseOrb} mode={listening && !paused && !finished ? 'live' : 'idle'} level={mic.level} accessibilityLabel={PRISE_COPY.onde} />
         </View>
 
         <View style={[styles.clock, { gap: t.space.s }]}>

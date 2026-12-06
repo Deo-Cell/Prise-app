@@ -65,6 +65,19 @@ jest.mock('expo-secure-store', () => {
   };
 });
 
+// Moteur vocal absent en test (011) : services de démonstration ; les services réels se testent avec un faux moteur.
+jest.mock('expo-speech-recognition', () => ({
+  ExpoSpeechRecognitionModule: {
+    isRecognitionAvailable: () => false,
+    supportsOnDeviceRecognition: () => false,
+    requestPermissionsAsync: jest.fn(() => Promise.resolve({ granted: false })),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+    start: jest.fn(),
+    stop: jest.fn(),
+    abort: jest.fn(),
+  },
+}));
+
 jest.mock('expo-local-authentication', () => ({
   hasHardwareAsync: jest.fn(() => Promise.resolve(true)),
   isEnrolledAsync: jest.fn(() => Promise.resolve(true)),
@@ -82,7 +95,7 @@ jest.mock('expo-audio', () => ({
     record: jest.fn(),
     pause: jest.fn(),
     stop: jest.fn(() => Promise.resolve()),
-    getStatus: () => ({ metering: -60 }),
+    getStatus: () => ({ metering: -60, isRecording: true, durationMillis: 0 }),
   }),
   // Lecteur : position pilotée par play/seekTo/pause, sans horloge réelle.
   useAudioPlayer: () => {

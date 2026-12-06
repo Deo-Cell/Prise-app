@@ -4,7 +4,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { RootRouter } from '../src/navigation/RootRouter';
 import { MockAuthService } from '../src/services/auth';
-import { ServicesProvider } from '../src/services/ServicesProvider';
+import { ServicesProvider, type Services } from '../src/services/ServicesProvider';
+import { fakeMic } from '../test-utils/fakeMic';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { memoryPractice } from '../test-utils/memoryPractice';
 import { memoryStore } from '../test-utils/memoryStore';
@@ -18,12 +19,16 @@ let signOutSpy: jest.SpyInstance;
 
 const instantName = { listen: async () => ({ kind: 'name' as const, firstName: 'Alex' }) };
 
-async function mount(init: Parameters<typeof memoryStore>[0] = {}, practiceInit: Parameters<typeof memoryPractice>[0] = {}) {
+async function mount(
+  init: Parameters<typeof memoryStore>[0] = {},
+  practiceInit: Parameters<typeof memoryPractice>[0] = {},
+  extra: Partial<Services> = {},
+) {
   const { store, state } = memoryStore(init);
   const mp = memoryPractice(practiceInit);
   const auth = new MockAuthService({ latencyMs: 0 });
   signOutSpy = jest.spyOn(auth, 'signOut');
-  const overrides = { store, auth, nameRecognizer: instantName, practice: mp.practice };
+  const overrides = { store, auth, nameRecognizer: instantName, practice: mp.practice, ...extra };
   await render(
     <GestureHandlerRootView>
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } }}>
@@ -84,6 +89,31 @@ describe('RootRouter', () => {
     expect(state.session).toMatchObject({ method: 'email', email: 'nom@exemple.fr' });
     expect(state.profile).toMatchObject({ firstName: 'Alex' });
     expect(screen.getByTestId('today')).toBeTruthy();
+  });
+
+  describe('prénom par le moteur vocal (011)', () => {
+    async function askName(listen: Services['nameRecognizer']['listen']) {
+      const mic = fakeMic();
+      await mount({}, {}, { mic, nameRecognizer: { capturesAudio: true, listen } });
+      await fireEvent.press(screen.getByTestId('splash'));
+      await act(async () => {});
+      const onde = screen.getByLabelText('Dire mon prénom');
+      await fireEvent.press(onde);
+      await fireEvent.press(onde);
+      await act(async () => {});
+      return mic;
+    }
+
+    it('le moteur capte le micro : l’enregistreur de l’Onde n’est pas démarré', async () => {
+      const mic = await askName(async () => ({ kind: 'name', firstName: 'Déogratias' }));
+      expect(mic.start).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Bonjour, Déogratias.')).toBeTruthy();
+    });
+
+    it('reconnaissance vocale refusée ⇒ « Autoriser le micro »', async () => {
+      await askName(async () => ({ kind: 'denied' }));
+      expect(screen.getByText('Autoriser le micro')).toBeTruthy();
+    });
   });
 
   async function signedIn(practiceInit: Parameters<typeof memoryPractice>[0] = {}) {

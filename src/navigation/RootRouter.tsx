@@ -153,8 +153,8 @@ export function RootRouter() {
 function PriseRoute({ route, navigation }: NativeStackScreenProps<RootStackParamList, 'Prise'>) {
   const { practice, analyzer } = useServices();
   const prise = route.params;
-  const onFinish = async ({ elapsedSec, uri }: PriseOutcome) => {
-    const result = await analyzer.analyze({ elapsedSec, durationSec: prise.durationSec, uri });
+  const onFinish = async ({ elapsedSec, uri, envelope }: PriseOutcome) => {
+    const result = await analyzer.analyze({ elapsedSec, durationSec: prise.durationSec, uri, envelope });
     // Fin de prise (008 FR-018, 010 FR-012) : Mémoire (durée parlée, tics), jour fait (Sceau complet, série), défi coché.
     const today = localDate();
     await practice.addHistory({

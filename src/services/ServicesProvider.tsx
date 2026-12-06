@@ -1,12 +1,14 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { demoAnalyzer, type SpeechAnalyzer } from './analyzer';
+import type { SpeechAnalyzer } from './analyzer';
 import type { AuthService } from './auth';
 import { isSupabaseConfigured, selectAuthService, supabaseEnv } from './authSelection';
 import { localBiometric, type BiometricAuth } from './biometric';
 import { useMicLevel, type MicLevel } from './mic';
-import { MockNameRecognizer, type NameRecognizer } from './nameRecognizer';
+import type { NameRecognizer } from './nameRecognizer';
 import { localPractice, type PracticeRepository } from './practice';
+import { loadSpeechEngine } from './speechEngine';
+import { selectSpeechServices, type SpeechServices } from './speechSelection';
 import { secureStore, type Store } from './store';
 
 export type Services = {
@@ -33,6 +35,10 @@ function getDefaultAuth() {
   });
   return defaultAuth;
 }
+
+// Voix (011) : moteur du système s'il est disponible, sinon démonstration ; une instance pour toute l'app.
+let speech: SpeechServices | null = null;
+const getSpeech = () => (speech ??= selectSpeechServices(loadSpeechEngine()));
 
 // Pratique (010) : compte Supabase connecté ⇒ SupabasePracticeRepository (local d'abord), sinon appareil.
 let defaultPractice: PracticeRepository | null = null;
@@ -82,9 +88,8 @@ export function ServicesProvider({ children, overrides }: { children: ReactNode;
       auth: getDefaultAuth(),
       biometric: localBiometric,
       mic,
-      nameRecognizer: new MockNameRecognizer(),
       practice: getDefaultPractice(),
-      analyzer: demoAnalyzer,
+      ...getSpeech(),
       ...overrides,
     }),
     [mic, overrides],

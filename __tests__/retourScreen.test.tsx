@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { demoAnalysis } from '../src/features/prise/analysis';
+import { buildResult } from '../src/features/prise/transcript';
 import { RetourScreen } from '../src/screens/RetourScreen';
 import { TranscriptSheet } from '../src/screens/TranscriptSheet';
 import { fontHeight } from '../src/theme/theme';
@@ -28,6 +29,22 @@ async function mount({ uri = 'file:///prise.m4a' as string | null, prepSeen = fa
 
 describe('RetourScreen', () => {
   beforeEach(() => jest.clearAllMocks());
+
+  it('prise muette (011) : Partition vide, score 44, déclic du Point', async () => {
+    await mount({ r: buildResult({ tokens: [], envelope: [], elapsedSec: 30, durationSec: 120 }) });
+    expect(screen.getByTestId('score').props.children).toBe(44);
+    expect(screen.getByText('Il manque votre Point.')).toBeTruthy();
+    expect(screen.queryAllByTestId('bar')).toHaveLength(0);
+  });
+
+  it('vrais mots (011) : une barre par mot, un repère par tic', async () => {
+    const tokens = 'Du coup euh je pense que la lecture rend libre voilà'.split(' ').map((text, i) => ({ text, start: i * 0.5, end: i * 0.5 + 0.4 }));
+    const r = buildResult({ tokens, envelope: [], elapsedSec: 20, durationSec: 20 });
+    await mount({ r });
+    expect(screen.getAllByTestId('bar')).toHaveLength(r.words.length);
+    expect(r.tics).toBe(3);
+    expect(screen.getAllByLabelText(/^tic /)).toHaveLength(3);
+  });
 
   it('sujet, score /100 et phrase-déclic', async () => {
     await mount();

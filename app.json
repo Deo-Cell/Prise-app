@@ -9,7 +9,10 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.deo55.eloquence-app",
-      "appleTeamId": "3HHRGHF34Q"
+      "appleTeamId": "3HHRGHF34Q",
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "Prise transcrit votre voix pour reconnaître votre prénom et analyser vos prises."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -53,6 +56,13 @@
           "dark": {
             "backgroundColor": "#06050C"
           }
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Prise écoute votre voix pour l'Onde.",
+          "speechRecognitionPermission": "Prise transcrit votre voix pour reconnaître votre prénom et analyser vos prises."
         }
       ]
     ]

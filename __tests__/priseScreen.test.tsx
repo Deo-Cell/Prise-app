@@ -83,6 +83,7 @@ describe('PriseScreen', () => {
     expect(onFinish).toHaveBeenCalledTimes(1);
     expect(onFinish.mock.calls[0][0].elapsedSec).toBeCloseTo(20, 0);
     expect(onFinish.mock.calls[0][0].uri).toBe('file:///prise.m4a');
+    expect(onFinish.mock.calls[0][0].envelope).toEqual([{ t: 0, v: 0.5 }]); // niveau relevé ⇒ énergie des mots (011)
   });
 
   it('fin automatique à la durée prévue, une seule fois', async () => {
@@ -100,6 +101,7 @@ describe('PriseScreen', () => {
     await fireEvent.press(screen.getByLabelText('Terminer'));
     await act(async () => {});
     expect(onFinish.mock.calls[0][0].uri).toBeNull();
+    expect(onFinish.mock.calls[0][0].envelope).toEqual([]);
   });
 
   it('arrière-plan : la prise se met en pause', async () => {

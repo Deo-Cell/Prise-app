@@ -1,9 +1,11 @@
 import type { SharedValue } from 'react-native-reanimated';
 import { SILENCE } from '../ui/ondeMath';
 
-export type NameResult = { kind: 'name'; firstName: string } | { kind: 'no-speech' } | { kind: 'cancelled' };
+export type NameResult = { kind: 'name'; firstName: string } | { kind: 'no-speech' } | { kind: 'denied' } | { kind: 'cancelled' };
 
 export interface NameRecognizer {
+  /** Le moteur capte lui-même le micro et fournit le niveau de l'Onde : le Seuil ne démarre pas l'enregistreur (011 R3). */
+  readonly capturesAudio?: boolean;
   listen(opts: { level: SharedValue<number>; signal: AbortSignal }): Promise<NameResult>;
 }
 

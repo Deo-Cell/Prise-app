@@ -87,7 +87,8 @@ function useSeuilState(onDone: () => void): SeuilController {
     if ((await mic.requestPermission()) === 'denied') return dispatch({ type: 'MIC_DENIED' });
 
     haptic.impact();
-    await mic.start();
+    // Moteur vocal réel : il capte lui-même le micro (une seule capture, 011 R3).
+    if (!nameRecognizer.capturesAudio) await mic.start();
     dispatch({ type: 'LISTEN' });
     const ctrl = new AbortController();
     listenAbort.current = ctrl;
@@ -100,6 +101,8 @@ function useSeuilState(onDone: () => void): SeuilController {
       dispatch({ type: 'NAME', firstName: res.firstName });
     } else {
       dispatch({ type: 'NO_SPEECH' });
+      // Reconnaissance vocale refusée : même issue que le micro refusé (011 FR-005).
+      if (res.kind === 'denied') dispatch({ type: 'MIC_DENIED' });
     }
   };
 

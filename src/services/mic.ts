@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { useSharedValue, type SharedValue } from 'react-native-reanimated';
+import type { LevelSample } from '../features/prise/transcript';
 import { dbToLevel } from '../ui/ondeMath';
 
 export interface MicLevel {
@@ -11,6 +12,8 @@ export interface MicLevel {
   /** Arrête l'enregistrement ; renvoie le fichier enregistré (réécoute au Retour), ou null. */
   stop(): Promise<string | null>;
   level: SharedValue<number>; // 0–1, ~30 Hz
+  /** Niveau relevé depuis le dernier `start()`, en temps d'enregistrement (pauses exclues) — énergie des mots (011 R6). */
+  envelope(): LevelSample[];
 }
 
 const POLL_MS = 33;
@@ -20,10 +23,12 @@ export function useMicLevel(): MicLevel {
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
   const level = useSharedValue(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const samples = useRef<LevelSample[]>([]);
 
   return useMemo<MicLevel>(
     () => ({
       level,
+      envelope: () => samples.current,
       async requestPermission() {
         try {
           const res = await requestRecordingPermissionsAsync();
@@ -37,9 +42,12 @@ export function useMicLevel(): MicLevel {
         await recorder.prepareToRecordAsync();
         recorder.record();
         if (timer.current) clearInterval(timer.current);
+        samples.current = [];
         timer.current = setInterval(() => {
-          const { metering } = recorder.getStatus();
-          level.value = metering == null ? 0 : dbToLevel(metering);
+          const { metering, isRecording, durationMillis } = recorder.getStatus();
+          const v = metering == null ? 0 : dbToLevel(metering);
+          level.value = v;
+          if (isRecording) samples.current.push({ t: durationMillis / 1000, v });
         }, POLL_MS);
       },
       pause() {

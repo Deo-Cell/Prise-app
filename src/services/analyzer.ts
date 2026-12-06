@@ -1,8 +1,10 @@
 import { demoAnalysis, type PriseResult } from '../features/prise/analysis';
+import type { LevelSample } from '../features/prise/transcript';
 
-export type AnalysisInput = { elapsedSec: number; durationSec: number; uri: string | null };
+/** `envelope` : niveau de voix relevé pendant l'enregistrement, en temps d'enregistrement (011 R6). */
+export type AnalysisInput = { elapsedSec: number; durationSec: number; uri: string | null; envelope?: readonly LevelSample[] };
 
-// Point d'extension (008) : reconnaissance vocale horodatée + détection PREP remplaceront la démonstration.
+// Point d'extension (008) : analyse réelle par transcription (speechAnalyzer, 011) ; démonstration en repli.
 export interface SpeechAnalyzer {
   analyze(input: AnalysisInput): Promise<PriseResult>;
 }
