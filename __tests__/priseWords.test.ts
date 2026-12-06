@@ -34,6 +34,7 @@ describe('budget de mots — Prise et Retour', () => {
   it('Prise ≤ 12 (hors sujet)', () => {
     expect(words([`${PRISE_COPY.of} 2:00`, '1:24', 'P R E P', PRISE_COPY.finish])).toBeLessThanOrEqual(12);
     expect(words([PRISE_COPY.paused, PRISE_COPY.finish])).toBeLessThanOrEqual(12);
+    expect(words([PRISE_COPY.analysing])).toBeLessThanOrEqual(12); // analyse : chrono et boutons masqués
   });
 
   it.each(DECLICS)('Retour ≤ 12 avec « Coach » (hors sujet et karaoké) — « %s »', (declic) => {

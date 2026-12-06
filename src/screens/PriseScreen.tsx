@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { crossesFinal, formatClock, inFinal, liveDots, PREP_LETTERS } from '../features/prise/clock';
@@ -21,6 +21,7 @@ export const PRISE_COPY = {
   pause: 'Pause',
   play: 'Reprendre',
   onde: 'Votre voix',
+  analysing: 'Analyse de votre prise…',
 } as const;
 
 const TICK_MS = 100;
@@ -153,56 +154,78 @@ export function PriseScreen({ params, onFinish }: Props) {
           />
         </View>
 
-        <View style={[styles.clock, { gap: t.space.s }]}>
-          <Text testID="prise-clock" accessibilityRole="timer" style={[t.type.displayTimer, { color: final ? t.magenta : t.ink }]}>
-            {formatClock(elapsed)}
-          </Text>
-          <Text style={[t.type.bodyS, { fontSize: t.size.priseSub, color: t.ink2 }]}>
-            {paused ? PRISE_COPY.paused : `${PRISE_COPY.of} ${formatClock(durationSec)}`}
-          </Text>
-          <View style={[styles.row, { gap: t.space.s + 2, marginTop: t.space.s }]}>
-            {PREP_LETTERS.map((l, i) => (
-              <View key={i} testID={dots[i] ? 'prep-dot-on' : 'prep-dot-off'} style={[styles.dotCol, { gap: t.space.xs + 2 }]}>
-                <View
-                  style={{
-                    width: t.size.prepDot,
-                    height: t.size.prepDot,
-                    borderRadius: t.size.prepDot / 2,
-                    backgroundColor: dots[i] ? t.magenta : t.track,
-                    shadowColor: dots[i] ? t.magenta : transparent,
-                    shadowOpacity: 1,
-                    shadowRadius: t.size.prepDotGlow / 2,
-                    shadowOffset: { width: 0, height: 0 },
-                  }}
-                />
-                <Text style={[t.type.caption, { fontSize: t.size.prepDotLetter, color: dots[i] ? t.ink : t.ink3 }]}>{l}</Text>
+        {/* Fin de prise : chrono et boutons masqués à la même place (l'Onde ne bouge pas) et indicateur d'analyse
+            jusqu'au Retour, coach compris. */}
+        <View>
+          <View
+            pointerEvents={finished ? 'none' : 'auto'}
+            accessibilityElementsHidden={finished}
+            importantForAccessibility={finished ? 'no-hide-descendants' : 'auto'}
+            style={{ opacity: finished ? 0 : 1 }}
+          >
+            <View style={[styles.clock, { gap: t.space.s }]}>
+              <Text testID="prise-clock" accessibilityRole="timer" style={[t.type.displayTimer, { color: final ? t.magenta : t.ink }]}>
+                {formatClock(elapsed)}
+              </Text>
+              <Text style={[t.type.bodyS, { fontSize: t.size.priseSub, color: t.ink2 }]}>
+                {paused ? PRISE_COPY.paused : `${PRISE_COPY.of} ${formatClock(durationSec)}`}
+              </Text>
+              <View style={[styles.row, { gap: t.space.s + 2, marginTop: t.space.s }]}>
+                {PREP_LETTERS.map((l, i) => (
+                  <View key={i} testID={dots[i] ? 'prep-dot-on' : 'prep-dot-off'} style={[styles.dotCol, { gap: t.space.xs + 2 }]}>
+                    <View
+                      style={{
+                        width: t.size.prepDot,
+                        height: t.size.prepDot,
+                        borderRadius: t.size.prepDot / 2,
+                        backgroundColor: dots[i] ? t.magenta : t.track,
+                        shadowColor: dots[i] ? t.magenta : transparent,
+                        shadowOpacity: 1,
+                        shadowRadius: t.size.prepDotGlow / 2,
+                        shadowOffset: { width: 0, height: 0 },
+                      }}
+                    />
+                    <Text style={[t.type.caption, { fontSize: t.size.prepDotLetter, color: dots[i] ? t.ink : t.ink3 }]}>{l}</Text>
+                  </View>
+                ))}
               </View>
-            ))}
-          </View>
-        </View>
+            </View>
 
-        <View style={[styles.row, { gap: t.space.m, marginTop: t.size.priseActionsTop }]}>
-          <RoundButton accessibilityLabel={paused ? PRISE_COPY.play : PRISE_COPY.pause} onPress={toggle}>
-            {paused ? (
-              <View
-                style={{
-                  marginLeft: t.space.xs,
-                  borderLeftWidth: t.size.playTriangleW,
-                  borderLeftColor: t.ink,
-                  borderTopWidth: t.size.playTriangleH,
-                  borderTopColor: transparent,
-                  borderBottomWidth: t.size.playTriangleH,
-                  borderBottomColor: transparent,
-                }}
-              />
-            ) : (
-              <>
-                <View style={bar} />
-                <View style={bar} />
-              </>
-            )}
-          </RoundButton>
-          <PillButton label={PRISE_COPY.finish} onPress={finish} style={styles.flex} />
+            <View style={[styles.row, { gap: t.space.m, marginTop: t.size.priseActionsTop }]}>
+              <RoundButton accessibilityLabel={paused ? PRISE_COPY.play : PRISE_COPY.pause} onPress={toggle}>
+                {paused ? (
+                  <View
+                    style={{
+                      marginLeft: t.space.xs,
+                      borderLeftWidth: t.size.playTriangleW,
+                      borderLeftColor: t.ink,
+                      borderTopWidth: t.size.playTriangleH,
+                      borderTopColor: transparent,
+                      borderBottomWidth: t.size.playTriangleH,
+                      borderBottomColor: transparent,
+                    }}
+                  />
+                ) : (
+                  <>
+                    <View style={bar} />
+                    <View style={bar} />
+                  </>
+                )}
+              </RoundButton>
+              <PillButton label={PRISE_COPY.finish} onPress={finish} style={styles.flex} />
+            </View>
+          </View>
+          {finished && (
+            <View
+              testID="prise-analysing"
+              accessibilityRole="progressbar"
+              accessibilityLabel={PRISE_COPY.analysing}
+              style={[StyleSheet.absoluteFill, styles.analysing, { gap: t.space.m }]}
+            >
+              <ActivityIndicator color={t.ink2} />
+              <Text style={[t.type.bodyS, { fontSize: t.size.priseSub, color: t.ink2 }]}>{PRISE_COPY.analysing}</Text>
+            </View>
+          )}
         </View>
       </View>
     </Ambient>
@@ -213,6 +236,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, alignItems: 'stretch' },
   center: { textAlign: 'center', alignSelf: 'center' },
   orb: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  analysing: { alignItems: 'center', justifyContent: 'center' },
   clock: { alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
   dotCol: { alignItems: 'center' },
