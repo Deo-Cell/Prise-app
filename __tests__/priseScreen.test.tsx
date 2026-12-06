@@ -106,6 +106,24 @@ describe('PriseScreen', () => {
     expect(onFinish.mock.calls[0][0].envelope).toEqual([]);
   });
 
+  it('fin de prise : indicateur d’analyse, chrono et boutons masqués jusqu’au Retour', async () => {
+    const { onFinish } = await mount();
+    expect(screen.queryByTestId('prise-analysing')).toBeNull();
+    await tick(5_000);
+    await fireEvent.press(screen.getByLabelText('Terminer'));
+    await act(async () => {});
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('prise-analysing')).toBeTruthy();
+    expect(screen.getByText('Analyse de votre prise…')).toBeTruthy();
+    expect(screen.queryByLabelText('Terminer')).toBeNull(); // masqué et retiré de l'accessibilité
+  });
+
+  it('fin du temps : indicateur d’analyse aussi', async () => {
+    await mount({ durationSec: 60 });
+    await tick(61_000);
+    expect(screen.getByTestId('prise-analysing')).toBeTruthy();
+  });
+
   it('10 dernières secondes (012) : son unique, Impact, chrono magenta ; enregistrement intact', async () => {
     const cue = { play: jest.fn(), seekTo: jest.fn(), pause: jest.fn(), release: jest.fn() };
     const spy = jest.spyOn(ExpoAudio, 'useAudioPlayer').mockReturnValue(cue as never);

@@ -40,7 +40,7 @@
 
 ## Phase 8: Polish
 - [X] T022 Gates : `npx tsc --noEmit` (0) et `npm test` (100 %)
-- [ ] T023 Manuel : quickstart scénarios 1–8 sur appareil
+- [X] T023 Manuel : quickstart scénarios 1–8 sur appareil
 
 ## Dependencies
 Setup → Foundational → US1 ∥ US2 → US3 → US4 → US5 → Polish.

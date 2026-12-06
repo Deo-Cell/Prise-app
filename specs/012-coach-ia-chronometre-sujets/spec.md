@@ -121,7 +121,7 @@ Le sujet du jour devient une question existentielle, morale ou philosophique par
 - **FR-004**: Avec une clé Groq configurée, l'analyse MUST transcrire l'enregistrement via Whisper (`whisper-large-v3-turbo`, `language=fr`, `response_format=verbose_json`, `timestamp_granularities[]=word`, `temperature=0`, prompt conservant les tics), délai 8 s.
 - **FR-005**: En échec Groq ou sans clé, l'analyse MUST utiliser la transcription du système avec un délai ≤ 10 s, puis la démonstration.
 - **FR-006**: Pendant l'analyse, l'Onde MUST pulser doucement (mode « analyse ») ; au repos si « Réduire les animations ».
-- **FR-007**: Après une transcription Groq non vide, l'analyse MUST appeler le coach LLM (`llama-3.3-70b-versatile`, `response_format: json_object`, délai 10 s) avec sujet, durée prévue, durée parlée, niveau 1–5 et transcription numérotée.
+- **FR-007**: Après une transcription Groq non vide, l'analyse MUST appeler le coach LLM (`openai/gpt-oss-120b`, `reasoning_effort: low`, `response_format: json_object`, délai 10 s) avec sujet, durée prévue, durée parlée, niveau 1–5 et transcription numérotée.
 - **FR-008**: La réponse du coach MUST être validée : 4 piliers (`present`, `strength` 0–1, `first` indice), `relevance` et `depth` 0–1, `declic`, `critique`, `axes` (1–4), `corrected`, `suggestions` (≤ 4) ; toute réponse invalide ⇒ coach absent.
 - **FR-009**: Avec coach, les piliers PREP du résultat MUST venir du coach (part nulle si absent) ; sans coach, PREP temporel (011).
 - **FR-010**: Le déclic MUST compter ≤ 7 mots lexicaux ; déclic du coach trop long ⇒ déclic local.
@@ -151,7 +151,7 @@ Le sujet du jour devient une question existentielle, morale ou philosophique par
 ## Assumptions
 
 - Groq expose l'API compatible OpenAI (`/audio/transcriptions`, `/chat/completions`) ; RN envoie le fichier via `FormData` `{ uri, name, type }`.
-- `llama-3.3-70b-versatile` répond en < 2 s pour ~400 mots ; le nom du modèle est une constante.
+- `openai/gpt-oss-120b` (raisonnement bref) répond en ~1,7 s ; le nom du modèle est une constante (`llama-3.3-70b-versatile` retiré par Groq, déc. 2026).
 - Le son est un WAV de ~150 ms généré et embarqué (`assets/sounds/final.wav`).
 - iOS : en mode enregistrement (`allowsRecording`), la lecture d'un son court ne stoppe pas l'enregistreur (vérification manuelle).
 - Le coach n'est pas persisté (Mémoire inchangée : score et tics seulement).
