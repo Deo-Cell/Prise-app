@@ -1,5 +1,5 @@
 // Client Groq (012, inspiré de ../app/src/services/groq.ts) : Whisper horodaté par mot et complétion JSON.
-// `fetch` injectable pour les tests ; aucune clé ici (voir groqConfig.ts, lue depuis .env).
+// `fetch` et `upload` injectables pour les tests ; aucune clé ici (voir groqConfig.ts, lue depuis .env).
 import { segmentsToTokens } from '../features/prise/transcript';
 import type { TimedToken } from '../features/prise/tics';
 import type { ChatMessage } from '../features/prise/coach';
@@ -20,8 +20,39 @@ export interface GroqClient {
 }
 
 type Fetch = typeof fetch;
+/** Réponse HTTP minimale commune à `fetch` et à l'envoi XHR. */
+export type HttpResponse = { ok: boolean; status: number; json(): Promise<unknown> };
+/** Envoi multipart d'un fichier local. */
+export type Upload = (url: string, init: { headers: Record<string, string>; body: FormData; signal?: AbortSignal }) => Promise<HttpResponse>;
 
-async function failure(res: Response, what: string): Promise<Error> {
+/**
+ * Envoi multipart par XMLHttpRequest (réseau de React Native) : le `fetch` global d'Expo refuse les parties
+ * `{ uri, name, type }` du FormData de React Native (« Unsupported FormDataPart implementation »).
+ */
+export const xhrUpload: Upload = (url, { headers, body, signal }) =>
+  new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const onAbort = () => {
+      xhr.abort();
+      reject(new Error('aborted'));
+    };
+    xhr.open('POST', url);
+    Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+    xhr.onload = () => {
+      signal?.removeEventListener('abort', onAbort);
+      const text = xhr.responseText;
+      resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, json: async () => JSON.parse(text) });
+    };
+    xhr.onerror = () => {
+      signal?.removeEventListener('abort', onAbort);
+      reject(new Error('Network request failed'));
+    };
+    if (signal?.aborted) return onAbort();
+    signal?.addEventListener('abort', onAbort);
+    xhr.send(body);
+  });
+
+async function failure(res: HttpResponse, what: string): Promise<Error> {
   const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
   return new Error(body?.error?.message ?? `Groq ${what} (${res.status})`);
 }
@@ -31,7 +62,17 @@ const audioType = (uri: string) => {
   return { name: `prise.${ext}`, type: ext === 'wav' ? 'audio/wav' : ext === 'webm' ? 'audio/webm' : 'audio/m4a' };
 };
 
-export function createGroqClient({ apiKey, baseUrl = GROQ_BASE_URL, fetch: doFetch = globalThis.fetch }: { apiKey: string; baseUrl?: string; fetch?: Fetch }): GroqClient {
+export function createGroqClient({
+  apiKey,
+  baseUrl = GROQ_BASE_URL,
+  fetch: doFetch = globalThis.fetch,
+  upload = xhrUpload,
+}: {
+  apiKey: string;
+  baseUrl?: string;
+  fetch?: Fetch;
+  upload?: Upload;
+}): GroqClient {
   const base = baseUrl.replace(/\/+$/, '');
   const auth = { Authorization: `Bearer ${apiKey}` };
   return {
@@ -45,7 +86,7 @@ export function createGroqClient({ apiKey, baseUrl = GROQ_BASE_URL, fetch: doFet
       form.append('timestamp_granularities[]', 'word');
       form.append('temperature', '0');
       form.append('prompt', WHISPER_PROMPT);
-      const res = await doFetch(`${base}/audio/transcriptions`, { method: 'POST', headers: auth, body: form, signal });
+      const res = await upload(`${base}/audio/transcriptions`, { headers: auth, body: form, signal });
       if (!res.ok) throw await failure(res, 'transcription');
       const data = (await res.json()) as { text?: unknown; words?: unknown };
       const words = Array.isArray(data.words)
