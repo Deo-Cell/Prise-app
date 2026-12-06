@@ -7,6 +7,7 @@ import { localBiometric, type BiometricAuth } from './biometric';
 import { useMicLevel, type MicLevel } from './mic';
 import type { NameRecognizer } from './nameRecognizer';
 import { localPractice, type PracticeRepository } from './practice';
+import { loadGroq } from './groqConfig';
 import { loadSpeechEngine } from './speechEngine';
 import { selectSpeechServices, type SpeechServices } from './speechSelection';
 import { secureStore, type Store } from './store';
@@ -38,7 +39,7 @@ function getDefaultAuth() {
 
 // Voix (011) : moteur du système s'il est disponible, sinon démonstration ; une instance pour toute l'app.
 let speech: SpeechServices | null = null;
-const getSpeech = () => (speech ??= selectSpeechServices(loadSpeechEngine()));
+const getSpeech = () => (speech ??= selectSpeechServices(loadSpeechEngine(), loadGroq()));
 
 // Pratique (010) : compte Supabase connecté ⇒ SupabasePracticeRepository (local d'abord), sinon appareil.
 let defaultPractice: PracticeRepository | null = null;

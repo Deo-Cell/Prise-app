@@ -1,6 +1,7 @@
-// Transcription réelle → résultat de prise (011 R8) : mots horodatés, tics, silences, énergie, PREP temporel. Logique pure.
-import { declicOf, scoreOf, SILENCE, type PrepName, type PrepPart, type PriseResult, type Word } from './analysis';
+// Transcription réelle → résultat de prise (011 R8) : mots horodatés, tics, silences, énergie, PREP temporel, barème strict (012). Logique pure.
+import { declicOf, SHORT_FRAC, SILENCE, type PrepName, type PrepPart, type PriseResult, type Word } from './analysis';
 import { PREP_NEED } from './clock';
+import { strictScore } from './scoring';
 import { markTics, type TimedToken } from './tics';
 
 export type LevelSample = { t: number; v: number }; // temps d'enregistrement (s), niveau 0–1
@@ -8,7 +9,7 @@ export type TimedSegment = { text: string; startMs: number; endMs: number };
 export type TranscriptChunk = { transcript: string; segments: TimedSegment[] };
 
 export const SILENCE_GAP_SEC = 1;
-export const SCORE_EMPTY = 44;
+export const SCORE_EMPTY = 0; // barème strict (012) : aucune parole, aucune note
 const ENERGY_MIN = 8;
 const ENERGY_SPAN = 34; // bornes des barres de la Partition (8–42)
 const ENERGY_UNKNOWN = 20;
@@ -110,8 +111,8 @@ export function buildResult({ tokens, envelope, elapsedSec, durationSec }: Build
     words,
     parts,
     tics,
-    score: spoken ? scoreOf(tics, parts.filter((p) => !p.present).length) : SCORE_EMPTY,
-    declic: declicOf(parts, tics),
+    score: spoken ? strictScore({ words, parts, elapsedSec, durationSec, spokenSec }) : SCORE_EMPTY,
+    declic: declicOf(parts, tics, { short: spoken && frac < SHORT_FRAC }),
     spokenSec,
   };
 }

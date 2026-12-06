@@ -1,4 +1,6 @@
 import { demoAnalyzer, type SpeechAnalyzer } from './analyzer';
+import type { GroqClient } from './groq';
+import { createGroqAnalyzer } from './groqAnalyzer';
 import { MockNameRecognizer, type NameRecognizer } from './nameRecognizer';
 import { createSpeechAnalyzer } from './speechAnalyzer';
 import type { SpeechEngine } from './speechEngine';
@@ -7,7 +9,9 @@ import { SpeechNameRecognizer } from './speechNameRecognizer';
 export type SpeechServices = { nameRecognizer: NameRecognizer; analyzer: SpeechAnalyzer };
 
 // 011 FR-014 : moteur disponible ⇒ prénom et analyse réels ; sinon démonstration (prénom « Alex », analyse 009).
-export function selectSpeechServices(engine: SpeechEngine | null): SpeechServices {
-  if (!engine) return { nameRecognizer: new MockNameRecognizer(), analyzer: demoAnalyzer };
-  return { nameRecognizer: new SpeechNameRecognizer(engine), analyzer: createSpeechAnalyzer(engine) };
+// 012 FR-004/005 : clé Groq ⇒ analyse Groq + coach, repli sur le moteur du système puis la démonstration.
+export function selectSpeechServices(engine: SpeechEngine | null, groq: GroqClient | null = null): SpeechServices {
+  const nameRecognizer = engine ? new SpeechNameRecognizer(engine) : new MockNameRecognizer();
+  const local = engine ? createSpeechAnalyzer(engine) : demoAnalyzer;
+  return { nameRecognizer, analyzer: groq ? createGroqAnalyzer({ groq, fallback: local }) : local };
 }

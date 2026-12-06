@@ -1,11 +1,14 @@
-// Résultat d'une prise (DESIGN.md §5.2–5.3) — règles du prototype (`makeRes`), données de démonstration
+// Résultat d'une prise (DESIGN.md §5.2–5.3) — barème strict (012), données de démonstration
 // (`tokens`, `fillerIdx`, `segs`) tant que la reconnaissance vocale n'est pas branchée (008 Assumptions).
 import { PREP_NEED } from './clock';
+import type { Coach } from './coach';
+import { strictScore } from './scoring';
 
 export type Word = { text: string; start: number; end: number; energy: number; tic: boolean; silence: boolean };
 export type PrepName = 'Point' | 'Raison' | 'Exemple' | 'Point final';
 export type PrepPart = { letter: 'P' | 'R' | 'E'; name: PrepName; first: number; last: number; present: boolean; strength: number };
-export type PriseResult = { words: Word[]; parts: PrepPart[]; tics: number; score: number; declic: string; spokenSec: number };
+/** `coach` : verdict du coach IA (012), absent hors Groq. */
+export type PriseResult = { words: Word[]; parts: PrepPart[]; tics: number; score: number; declic: string; spokenSec: number; coach?: Coach };
 
 export const SILENCE = '·';
 
@@ -25,11 +28,14 @@ const SEGS: readonly { letter: PrepPart['letter']; name: PrepName; first: number
   { letter: 'P', name: 'Point final', first: 53, last: 61, strength: 0.85 },
 ];
 
-export const scoreOf = (tics: number, absent: number) => Math.max(44, Math.min(96, 94 - tics * 4 - absent * 8));
+/** Prise trop courte : moins de la moitié du temps prévu (012 FR-014). */
+export const SHORT_FRAC = 0.5;
 
-export function declicOf(parts: readonly PrepPart[], tics: number): string {
+// Déclic ≤ 7 mots (012 FR-010 : budget du Retour avec « Coach »).
+export function declicOf(parts: readonly PrepPart[], tics: number, { short = false }: { short?: boolean } = {}): string {
+  if (short) return 'Trop court : allez au bout du temps.';
   const missing = parts.find((p) => !p.present);
-  if (missing) return missing.name === 'Point final' ? 'Il manque la conclusion. Revenez à votre Point.' : `Il manque votre ${missing.name}.`;
+  if (missing) return missing.name === 'Point final' ? 'Il manque la conclusion : revenez au Point.' : `Il manque votre ${missing.name}.`;
   return tics >= 3 ? 'Structure nette. Vos tics tombent aux transitions.' : 'Structure nette, voix posée.';
 }
 
@@ -55,8 +61,8 @@ export function demoAnalysis({ elapsedSec, durationSec }: { elapsedSec: number; 
     words,
     parts,
     tics,
-    score: scoreOf(tics, parts.filter((p) => !p.present).length),
-    declic: declicOf(parts, tics),
+    score: strictScore({ words, parts, elapsedSec, durationSec, spokenSec }),
+    declic: declicOf(parts, tics, { short: frac < SHORT_FRAC }),
     spokenSec,
   };
 }

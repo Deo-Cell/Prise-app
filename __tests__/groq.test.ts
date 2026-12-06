@@ -1,0 +1,133 @@
+import { COACH_MODEL, createGroqClient, GROQ_BASE_URL, whisperTokens, WHISPER_MODEL, withTimeout } from '../src/services/groq';
+import { isGroqConfigured, loadGroq } from '../src/services/groqConfig';
+
+// FormData de React Native (fichier par uri) : remplacé en test par un enregistreur des champs.
+class RecordingForm {
+  fields: [string, unknown][] = [];
+  append(name: string, value: unknown) {
+    this.fields.push([name, value]);
+  }
+}
+const NativeFormData = globalThis.FormData;
+beforeAll(() => {
+  globalThis.FormData = RecordingForm as unknown as typeof FormData;
+});
+afterAll(() => {
+  globalThis.FormData = NativeFormData;
+});
+const KEY = 'test-key';
+
+const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body }) as Response;
+const fail = (status: number, body: unknown = {}) => ({ ok: false, status, json: async () => body }) as Response;
+
+function client(res: Response) {
+  const fetch = jest.fn(async (..._args: unknown[]) => res);
+  return { fetch, groq: createGroqClient({ apiKey: KEY, fetch: fetch as unknown as typeof globalThis.fetch }) };
+}
+
+const field = (body: unknown, name: string) => (body as RecordingForm).fields.find(([k]) => k === name)?.[1];
+
+describe('client Groq — Whisper (012 FR-004)', () => {
+  it('multipart : fichier, modèle turbo, fr, verbose_json, horodatage par mot, prompt des tics', async () => {
+    const { fetch, groq } = client(ok({ text: 'Euh du coup', words: [{ word: 'Euh', start: 0, end: 0.3 }] }));
+    const t = await groq.transcribe('file:///prise.m4a');
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${GROQ_BASE_URL}/audio/transcriptions`);
+    expect(init.method).toBe('POST');
+    expect(init.headers).toEqual({ Authorization: `Bearer ${KEY}` });
+    expect(field(init.body, 'file')).toMatchObject({ uri: 'file:///prise.m4a', name: 'prise.m4a', type: 'audio/m4a' });
+    expect(field(init.body, 'model')).toBe(WHISPER_MODEL);
+    expect(WHISPER_MODEL).toBe('whisper-large-v3-turbo');
+    expect(field(init.body, 'language')).toBe('fr');
+    expect(field(init.body, 'response_format')).toBe('verbose_json');
+    expect(field(init.body, 'timestamp_granularities[]')).toBe('word');
+    const prompt = String(field(init.body, 'prompt'));
+    for (const tic of ['euh', 'heu', 'en fait', 'du coup', 'genre', 'voilà']) expect(prompt.toLowerCase()).toContain(tic);
+    expect(t).toEqual({ text: 'Euh du coup', words: [{ word: 'Euh', start: 0, end: 0.3 }] });
+  });
+
+  it('mots mal formés ignorés ; erreur HTTP ⇒ rejet avec le message Groq', async () => {
+    const { groq } = client(ok({ text: 'a', words: [{ word: 'a' }, { word: 'b', start: 1, end: 2 }] }));
+    expect((await groq.transcribe('file:///p.wav')).words).toEqual([{ word: 'b', start: 1, end: 2 }]);
+    await expect(client(fail(401, { error: { message: 'Invalid API Key' } })).groq.transcribe('file:///p.m4a')).rejects.toThrow('Invalid API Key');
+    await expect(client(fail(503)).groq.transcribe('file:///p.m4a')).rejects.toThrow('503');
+  });
+
+  it('adresse de base configurable (proxy / Edge Function)', async () => {
+    const fetch = jest.fn(async () => ok({ text: '', words: [] }));
+    await createGroqClient({ apiKey: KEY, baseUrl: 'https://proxy.example/groq/', fetch: fetch as unknown as typeof globalThis.fetch }).transcribe('file:///p.m4a');
+    expect((fetch.mock.calls[0] as unknown as [string])[0]).toBe('https://proxy.example/groq/audio/transcriptions');
+  });
+});
+
+describe('client Groq — coach JSON (012 FR-007)', () => {
+  it('modèle, json_object, messages ; contenu JSON parsé (blocs ``` tolérés)', async () => {
+    const { fetch, groq } = client(ok({ choices: [{ message: { content: '```json\n{"relevance":0.5}\n```' } }] }));
+    const out = await groq.chatJson([{ role: 'user', content: 'x' }]);
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${GROQ_BASE_URL}/chat/completions`);
+    const body = JSON.parse(init.body as string);
+    expect(body).toMatchObject({ model: COACH_MODEL, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: 'x' }] });
+    expect(COACH_MODEL).toBe('llama-3.3-70b-versatile');
+    expect(out).toEqual({ relevance: 0.5 });
+  });
+
+  it('erreur HTTP ou JSON invalide ⇒ rejet', async () => {
+    await expect(client(fail(429)).groq.chatJson([])).rejects.toThrow('429');
+    await expect(client(ok({ choices: [{ message: { content: 'pas du json' } }] })).groq.chatJson([])).rejects.toThrow();
+  });
+});
+
+describe('délai', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('rejette au délai et annule le signal, même si la tâche l’ignore', async () => {
+    let signal: AbortSignal | undefined;
+    const p = withTimeout(8_000, (s) => {
+      signal = s;
+      return new Promise<string>(() => {});
+    });
+    jest.advanceTimersByTime(8_000);
+    await expect(p).rejects.toThrow('timeout');
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('résout avant le délai', async () => {
+    await expect(withTimeout(1_000, async () => 'ok')).resolves.toBe('ok');
+  });
+});
+
+describe('mots Whisper ⇒ jetons', () => {
+  it('horodatage par mot conservé, espaces retirés', () => {
+    expect(whisperTokens({ text: ' Euh du', words: [{ word: ' Euh', start: 0, end: 0.3 }, { word: ' du', start: 0.4, end: 0.6 }] }, 10)).toEqual([
+      { text: 'Euh', start: 0, end: 0.3 },
+      { text: 'du', start: 0.4, end: 0.6 },
+    ]);
+  });
+
+  it('sans horodatage ⇒ répartis sur la durée ; hallucination sur silence ⇒ aucun mot', () => {
+    expect(whisperTokens({ text: 'a b', words: [] }, 4).map((t) => t.start)).toEqual([0, 2]);
+    expect(whisperTokens({ text: 'Sous-titres réalisés par la communauté d’Amara.org', words: [{ word: 'Sous-titres', start: 0, end: 1 }] }, 10)).toEqual([]);
+    expect(whisperTokens({ text: '', words: [] }, 10)).toEqual([]);
+  });
+});
+
+describe('configuration Groq (012 R8)', () => {
+  it('clé vide ou placeholder ⇒ non configuré ⇒ pas de client', () => {
+    expect(isGroqConfigured({})).toBe(false);
+    expect(isGroqConfigured({ apiKey: '  ' })).toBe(false);
+    expect(isGroqConfigured({ apiKey: 'your-groq-key' })).toBe(false);
+    expect(loadGroq({ apiKey: '' })).toBeNull();
+    expect(loadGroq({})).toBeNull();
+  });
+
+  it('clé présente ⇒ client', () => {
+    expect(isGroqConfigured({ apiKey: KEY })).toBe(true);
+    expect(loadGroq({ apiKey: KEY })).not.toBeNull();
+  });
+
+  it('Jest : aucune clé dans l’environnement ⇒ analyse sans Groq', () => {
+    expect(process.env.EXPO_PUBLIC_GROQ_API_KEY ?? '').toBe('');
+  });
+});

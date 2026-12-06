@@ -15,3 +15,14 @@ const EPS = 1e-9; // 0,1 − 0,04 ≠ 0,06 en virgule flottante
 
 export const liveDots = (elapsedSec: number, durationSec: number): boolean[] =>
   PREP_NEED.map((need) => durationSec > 0 && elapsedSec / durationSec + EPS >= need - PREP_LIVE_LEAD);
+
+/** Dernières secondes signalées (012 US1) : son, Impact, chrono magenta. */
+export const FINAL_SEC = 10;
+
+/** Dans les 10 dernières secondes (durée > 10 s uniquement). */
+export const inFinal = (elapsedSec: number, durationSec: number) =>
+  durationSec > FINAL_SEC && durationSec - elapsedSec <= FINAL_SEC && elapsedSec < durationSec;
+
+/** Le restant vient de franchir 10 s entre deux relevés : signal à émettre. */
+export const crossesFinal = (prevSec: number, nextSec: number, durationSec: number) =>
+  !inFinal(prevSec, durationSec) && durationSec - prevSec > FINAL_SEC && inFinal(nextSec, durationSec);

@@ -10,11 +10,12 @@ import {
 } from 'react-native-reanimated';
 import { transparent } from '../theme/theme';
 import { useTheme } from '../theme/ThemeProvider';
-import { breath, smooth } from './ondeMath';
+import { breath, pulse, smooth } from './ondeMath';
 
 type Props = {
   size: number;
-  mode: 'idle' | 'live';
+  /** `busy` : analyse en cours, pulsation douce (012). */
+  mode: 'idle' | 'live' | 'busy';
   level?: SharedValue<number>;
   onPress?: () => void;
   accessibilityLabel: string;
@@ -39,16 +40,17 @@ export function Onde({ size, mode, level, onPress, accessibilityLabel }: Props) 
   const time = useSharedValue(0);
   const amp = useSharedValue(0);
   const ampTime = useSharedValue(0); // ∫ amp dt — rotation de l'anneau B sans saut
-  const live = useSharedValue(mode === 'live' ? 1 : 0);
+  const modeValue = mode === 'live' ? 1 : mode === 'busy' && !reduced ? 2 : 0;
+  const live = useSharedValue(modeValue);
   const spin = reduced ? 0 : 1;
 
   useEffect(() => {
-    live.value = mode === 'live' ? 1 : 0;
-  }, [mode, live]);
+    live.value = modeValue;
+  }, [modeValue, live]);
 
   useFrameCallback((frame) => {
     time.value = frame.timeSinceFirstFrame / 1000;
-    const target = live.value && level ? level.value : 0;
+    const target = live.value === 1 && level ? level.value : live.value === 2 ? pulse(time.value) : 0;
     amp.value = smooth(amp.value, target);
     ampTime.value += (amp.value * (frame.timeSincePreviousFrame ?? 0)) / 1000;
   });

@@ -4,10 +4,12 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { demoAnalysis } from '../src/features/prise/analysis';
 import { buildResult } from '../src/features/prise/transcript';
 import { RetourScreen } from '../src/screens/RetourScreen';
+import { CoachSheet } from '../src/screens/CoachSheet';
 import { TranscriptSheet } from '../src/screens/TranscriptSheet';
 import { fontHeight } from '../src/theme/theme';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { StyleSheet } from 'react-native';
+import { coachFixture } from '../test-utils/coachFixture';
 import { memoryStore } from '../test-utils/memoryStore';
 
 jest.useFakeTimers();
@@ -16,7 +18,7 @@ const TOPIC = 'Racontez le jour où vous avez surmonté votre plus grande peur.'
 const result = demoAnalysis({ elapsedSec: 96, durationSec: 120 });
 
 async function mount({ uri = 'file:///prise.m4a' as string | null, prepSeen = false, r = result } = {}) {
-  const cb = { onAgain: jest.fn(), onNext: jest.fn(), onHelp: jest.fn(), onTranscript: jest.fn() };
+  const cb = { onAgain: jest.fn(), onNext: jest.fn(), onHelp: jest.fn(), onTranscript: jest.fn(), onCoach: jest.fn() };
   await render(
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } }}>
       <ThemeProvider store={memoryStore({ theme: 'dark' }).store}>
@@ -30,9 +32,9 @@ async function mount({ uri = 'file:///prise.m4a' as string | null, prepSeen = fa
 describe('RetourScreen', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('prise muette (011) : Partition vide, score 44, déclic du Point', async () => {
+  it('prise muette (011, barème 012) : Partition vide, score 0, déclic du Point', async () => {
     await mount({ r: buildResult({ tokens: [], envelope: [], elapsedSec: 30, durationSec: 120 }) });
-    expect(screen.getByTestId('score').props.children).toBe(44);
+    expect(screen.getByTestId('score').props.children).toBe(0);
     expect(screen.getByText('Il manque votre Point.')).toBeTruthy();
     expect(screen.queryAllByTestId('bar')).toHaveLength(0);
   });
@@ -49,9 +51,9 @@ describe('RetourScreen', () => {
   it('sujet, score /100 et phrase-déclic', async () => {
     await mount();
     expect(screen.getByText(TOPIC)).toBeTruthy();
-    expect(screen.getByTestId('score').props.children).toBe(74);
+    expect(screen.getByTestId('score').props.children).toBe(result.score);
     expect(screen.getByText('/100')).toBeTruthy();
-    expect(screen.getByText('Il manque la conclusion. Revenez à votre Point.')).toBeTruthy();
+    expect(screen.getByText('Il manque la conclusion : revenez au Point.')).toBeTruthy();
   });
 
   it('capsules : 3 présentes, Point final absent et pulsant', async () => {
@@ -124,6 +126,53 @@ describe('RetourScreen', () => {
     expect(cb.onAgain).toHaveBeenCalled();
     await fireEvent.press(screen.getByLabelText('Sujet suivant'));
     expect(cb.onNext).toHaveBeenCalled();
+  });
+});
+
+describe('Retour — Coach (012)', () => {
+  it('sans coach : pas de bouton « Coach »', async () => {
+    await mount();
+    expect(screen.queryByText('Coach')).toBeNull();
+  });
+
+  it('avec coach : bouton magenta d’un mot, ouvre la feuille avec le verdict', async () => {
+    const coach = coachFixture();
+    const cb = await mount({ r: { ...result, coach } });
+    const btn = screen.getByText('Coach');
+    expect(StyleSheet.flatten(btn.props.style).color).toBe('#F0509A');
+    await fireEvent.press(btn);
+    expect(cb.onCoach).toHaveBeenCalledWith(coach);
+    expect(Haptics.selectionAsync).toHaveBeenCalled();
+  });
+});
+
+describe('CoachSheet (012)', () => {
+  it('critique, éléments de réponse, version corrigée balisée, suggestions', async () => {
+    await render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } }}>
+        <ThemeProvider store={memoryStore({ theme: 'dark' }).store}>
+          <CoachSheet coach={coachFixture()} />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+    expect(screen.getByTestId('coach-critique').props.children).toBe(coachFixture().critique);
+    expect(screen.getAllByTestId('coach-axis')).toHaveLength(2);
+    expect(screen.getAllByTestId('coach-suggestion')).toHaveLength(2);
+    const tags = screen.getAllByTestId('coach-tag');
+    expect(tags.map((t) => t.props.children)).toEqual(['Point ', 'Raison ', 'Exemple ', 'Point final ']);
+    expect(StyleSheet.flatten(tags[0].props.style).color).toBe('#F0509A');
+  });
+
+  it('sans axes ni suggestions : sections masquées', async () => {
+    await render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } }}>
+        <ThemeProvider store={memoryStore({ theme: 'dark' }).store}>
+          <CoachSheet coach={coachFixture({ axes: [], suggestions: [] })} />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+    expect(screen.queryByText('Éléments de réponse')).toBeNull();
+    expect(screen.queryByText('Suggestions')).toBeNull();
   });
 });
 

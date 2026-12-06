@@ -1,4 +1,5 @@
-import { SILENCE, scoreOf } from '../src/features/prise/analysis';
+import { SILENCE } from '../src/features/prise/analysis';
+import { strictScore } from '../src/features/prise/scoring';
 import { band } from '../src/features/prise/partition';
 import { buildResult, energyOf, mergeFinals, SCORE_EMPTY, segmentsToTokens } from '../src/features/prise/transcript';
 
@@ -38,7 +39,7 @@ describe('transcription → Partition (011 R8)', () => {
     expect(energyOf(env, 5, 6)).toBe(20);
   });
 
-  it('vrais mots, vrais tics, silence ≥ 1 s, score règle 008', () => {
+  it('vrais mots, vrais tics, silence ≥ 1 s, barème strict (012)', () => {
     const r = buildResult({
       tokens: tokensOf('Du coup, euh, je pense que la lecture rend libre.', 3, 1.5),
       envelope: [],
@@ -49,8 +50,8 @@ describe('transcription → Partition (011 R8)', () => {
     expect(texts).toEqual(['Du coup,', 'euh,', 'je', SILENCE, 'pense', 'que', 'la', 'lecture', 'rend', 'libre.']);
     expect(r.tics).toBe(2);
     expect(r.words.filter((w) => w.tic).map((w) => w.text)).toEqual(['Du coup,', 'euh,']);
-    const absent = r.parts.filter((p) => !p.present).length;
-    expect(r.score).toBe(scoreOf(2, absent));
+    expect(r.score).toBe(strictScore({ words: r.words, parts: r.parts, elapsedSec: 20, durationSec: 20, spokenSec: 20 }));
+    expect(r.score).toBeLessThanOrEqual(40); // moins de 30 mots
     expect(r.spokenSec).toBe(20);
   });
 
@@ -73,11 +74,12 @@ describe('transcription → Partition (011 R8)', () => {
     expect(r.parts.map((p) => p.present)).toEqual([true, false, false, false]);
   });
 
-  it('aucune parole : Partition vide, score 44, déclic « Il manque votre Point. »', () => {
+  it('aucune parole : Partition vide, score 0, déclic « Il manque votre Point. »', () => {
     const r = buildResult({ tokens: [], envelope: [], elapsedSec: 30, durationSec: 120 });
     expect(r.words).toEqual([]);
     expect(r.tics).toBe(0);
     expect(r.score).toBe(SCORE_EMPTY);
+    expect(SCORE_EMPTY).toBe(0);
     expect(r.declic).toBe('Il manque votre Point.');
   });
 });

@@ -4,6 +4,7 @@ import { NavigationContainer, useFocusEffect, useNavigationContainerRef } from '
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { completeDefi, stationOf } from '../features/atelier/stations';
 import { nextTopic, topicOfDay } from '../features/today/topics';
+import { CoachSheet } from '../screens/CoachSheet';
 import { PrepSheet } from '../screens/PrepSheet';
 import { PriseScreen, type PriseOutcome } from '../screens/PriseScreen';
 import { RetourScreen } from '../screens/RetourScreen';
@@ -130,6 +131,18 @@ export function RootRouter() {
                 }}
               />
               <Stack.Screen
+                name="Coach"
+                component={CoachRoute}
+                options={{
+                  presentation: 'formSheet',
+                  animation: 'default',
+                  gestureEnabled: true,
+                  sheetAllowedDetents: [0.6, 1],
+                  sheetGrabberVisible: true,
+                  sheetCornerRadius: t.radius.sheet,
+                }}
+              />
+              <Stack.Screen
                 name="Profile"
                 component={ProfileScreen}
                 options={{
@@ -154,7 +167,7 @@ function PriseRoute({ route, navigation }: NativeStackScreenProps<RootStackParam
   const { practice, analyzer } = useServices();
   const prise = route.params;
   const onFinish = async ({ elapsedSec, uri, envelope }: PriseOutcome) => {
-    const result = await analyzer.analyze({ elapsedSec, durationSec: prise.durationSec, uri, envelope });
+    const result = await analyzer.analyze({ elapsedSec, durationSec: prise.durationSec, uri, envelope, topic: prise.topic, level: prise.level });
     // Fin de prise (008 FR-018, 010 FR-012) : Mémoire (durée parlée, tics), jour fait (Sceau complet, série), défi coché.
     const today = localDate();
     await practice.addHistory({
@@ -204,6 +217,7 @@ function RetourRoute({ route, navigation }: NativeStackScreenProps<RootStackPara
       onNext={onNext}
       onHelp={() => navigation.navigate('Prep', { from: prise })}
       onTranscript={(words) => navigation.navigate('Transcript', { words })}
+      onCoach={(coach) => navigation.navigate('Coach', { coach })}
     />
   );
 }
@@ -222,6 +236,10 @@ function PrepRoute({ route, navigation }: NativeStackScreenProps<RootStackParamL
 
 function TranscriptRoute({ route }: NativeStackScreenProps<RootStackParamList, 'Transcript'>) {
   return <TranscriptSheet words={route.params.words} />;
+}
+
+function CoachRoute({ route }: NativeStackScreenProps<RootStackParamList, 'Coach'>) {
+  return <CoachSheet coach={route.params.coach} />;
 }
 
 // Verrou Face ID à l'ouverture (002 FR-018) : succès ⇒ onglets, échec ou annulation ⇒ Seuil.

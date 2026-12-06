@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
+import { useAudioPlayer } from 'expo-audio';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatClock, liveDots, PREP_LETTERS } from '../features/prise/clock';
+import { crossesFinal, formatClock, inFinal, liveDots, PREP_LETTERS } from '../features/prise/clock';
 import type { LevelSample } from '../features/prise/transcript';
 import type { PriseParams } from '../navigation/types';
 import { useServices } from '../services/ServicesProvider';
@@ -23,6 +24,9 @@ export const PRISE_COPY = {
 } as const;
 
 const TICK_MS = 100;
+// Signal des 10 dernières secondes (012 R1) : WAV ~150 ms embarqué (scripts/make-final-cue.js).
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const FINAL_CUE = require('../../assets/sounds/final.wav');
 
 /** `envelope` : niveau de voix relevé pendant l'enregistrement (énergie des mots, 011). */
 export type PriseOutcome = { elapsedSec: number; uri: string | null; envelope: LevelSample[] };
@@ -42,6 +46,9 @@ export function PriseScreen({ params, onFinish }: Props) {
   const acc = useRef(0); // secondes cumulées avant la reprise courante
   const since = useRef<number | null>(Date.now());
   const done = useRef(false);
+  const last = useRef(0); // dernier relevé du chrono (franchissement des 10 s)
+  const cued = useRef(false);
+  const cue = useAudioPlayer(FINAL_CUE);
 
   const now = useCallback(() => acc.current + (since.current == null ? 0 : (Date.now() - since.current) / 1000), []);
 
@@ -75,11 +82,19 @@ export function PriseScreen({ params, onFinish }: Props) {
   useEffect(() => {
     const id = setInterval(() => {
       const e = now();
+      // 10 dernières secondes (012 US1) : son court sans toucher à l'enregistrement, Impact ; une seule fois.
+      if (!cued.current && !done.current && crossesFinal(last.current, e, durationSec)) {
+        cued.current = true;
+        cue.seekTo(0);
+        cue.play();
+        haptic.impact();
+      }
+      last.current = e;
       setElapsed(e);
       if (e >= durationSec) finish();
     }, TICK_MS);
     return () => clearInterval(id);
-  }, [now, durationSec, finish]);
+  }, [now, durationSec, finish, cue]);
 
   const pause = useCallback(() => {
     if (since.current == null) return;
@@ -108,6 +123,7 @@ export function PriseScreen({ params, onFinish }: Props) {
   };
 
   const dots = liveDots(elapsed, durationSec);
+  const final = !finished && inFinal(elapsed, durationSec);
   const bar = { width: t.size.pauseBarW, height: t.size.pauseBarH, borderRadius: t.size.pauseBarW / 2, backgroundColor: t.ink };
 
   return (
@@ -129,11 +145,16 @@ export function PriseScreen({ params, onFinish }: Props) {
         </Text>
 
         <View style={styles.orb}>
-          <Onde size={t.size.priseOrb} mode={listening && !paused && !finished ? 'live' : 'idle'} level={mic.level} accessibilityLabel={PRISE_COPY.onde} />
+          <Onde
+            size={t.size.priseOrb}
+            mode={finished ? 'busy' : listening && !paused ? 'live' : 'idle'}
+            level={mic.level}
+            accessibilityLabel={PRISE_COPY.onde}
+          />
         </View>
 
         <View style={[styles.clock, { gap: t.space.s }]}>
-          <Text testID="prise-clock" accessibilityRole="timer" style={[t.type.displayTimer, { color: t.ink }]}>
+          <Text testID="prise-clock" accessibilityRole="timer" style={[t.type.displayTimer, { color: final ? t.magenta : t.ink }]}>
             {formatClock(elapsed)}
           </Text>
           <Text style={[t.type.bodyS, { fontSize: t.size.priseSub, color: t.ink2 }]}>

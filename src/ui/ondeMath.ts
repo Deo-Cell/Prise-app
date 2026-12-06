@@ -26,3 +26,9 @@ export function breath(tSec: number) {
   'worklet';
   return (Math.sin(1.25 * tSec) + 1) / 2;
 }
+
+/** Pulsation douce pendant l'analyse (012 FR-006) : niveau 0,12–0,30, sinus 2,2 rad/s. */
+export function pulse(tSec: number) {
+  'worklet';
+  return 0.12 + 0.18 * ((Math.sin(2.2 * tSec) + 1) / 2);
+}

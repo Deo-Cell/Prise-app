@@ -1,4 +1,6 @@
 import { declicOf, type PrepPart } from '../src/features/prise/analysis';
+import { DECLIC_MAX_WORDS, fitsDeclic } from '../src/features/prise/coach';
+import { COACH_RAW } from '../test-utils/coachFixture';
 import { PRISE_COPY } from '../src/screens/PriseScreen';
 import { RETOUR_COPY } from '../src/screens/RetourScreen';
 
@@ -24,6 +26,8 @@ const DECLICS = [
   declicOf(parts([false, false, false, false]), 0),
   declicOf(parts([true, true, true, true]), 3),
   declicOf(parts([true, true, true, true]), 0),
+  declicOf(parts([true, true, true, true]), 0, { short: true }),
+  COACH_RAW.declic,
 ];
 
 describe('budget de mots — Prise et Retour', () => {
@@ -32,8 +36,15 @@ describe('budget de mots — Prise et Retour', () => {
     expect(words([PRISE_COPY.paused, PRISE_COPY.finish])).toBeLessThanOrEqual(12);
   });
 
-  it.each(DECLICS)('Retour ≤ 12 (hors sujet et karaoké) — « %s »', (declic) => {
-    const visible = ['84', RETOUR_COPY.outOf, declic, 'P R E P ?', 'Reprendre l’écoute', RETOUR_COPY.transcript, RETOUR_COPY.again, RETOUR_COPY.nextGlyph];
+  it.each(DECLICS)('Retour ≤ 12 avec « Coach » (hors sujet et karaoké) — « %s »', (declic) => {
+    const visible = ['84', RETOUR_COPY.outOf, declic, 'P R E P ?', 'Reprendre l’écoute', RETOUR_COPY.transcript, RETOUR_COPY.coach, RETOUR_COPY.again, RETOUR_COPY.nextGlyph];
     expect(words(visible)).toBeLessThanOrEqual(12);
+    expect(fitsDeclic(declic)).toBe(true);
+  });
+
+  it('déclic du coach trop long ⇒ refusé (012 FR-010)', () => {
+    expect(DECLIC_MAX_WORDS).toBe(7);
+    expect(fitsDeclic('Votre exemple est fort mais votre conclusion reste beaucoup trop floue.')).toBe(false);
+    expect(fitsDeclic('  ')).toBe(false);
   });
 });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Word } from '../features/prise/analysis';
+import type { Coach } from '../features/prise/coach';
 import { playLabel, segmentWindow, ticWindow } from '../features/prise/partition';
 import type { RetourParams } from '../navigation/types';
 import { glyphLine } from '../theme/theme';
@@ -17,6 +18,7 @@ import { usePlayback } from '../ui/usePlayback';
 export const RETOUR_COPY = {
   outOf: '/100',
   transcript: 'Transcription',
+  coach: 'Coach',
   again: 'Reprendre',
   next: 'Sujet suivant',
   nextGlyph: '→',
@@ -28,10 +30,12 @@ type Props = RetourParams & {
   onNext: () => void;
   onHelp: () => void;
   onTranscript: (words: Word[]) => void;
+  /** Feuille Coach (012 US3) ; bouton affiché seulement si le coach a répondu. */
+  onCoach?: (coach: Coach) => void;
 };
 
 // Retour (DESIGN.md §6) : sujet, score, phrase-déclic, capsules PREP, Partition, réécoute, Reprendre / sujet suivant.
-export function RetourScreen({ prise, result, uri, prepSeen, onAgain, onNext, onHelp, onTranscript }: Props) {
+export function RetourScreen({ prise, result, uri, prepSeen, onAgain, onNext, onHelp, onTranscript, onCoach }: Props) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const playback = usePlayback(uri, result.spokenSec);
@@ -124,16 +128,31 @@ export function RetourScreen({ prise, result, uri, prepSeen, onAgain, onNext, on
               {playLabel({ playing: playback.playing, pos: playback.pos }, result.spokenSec)}
             </Text>
           </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              haptic.tap();
-              onTranscript(result.words);
-            }}
-            style={{ height: t.size.textButton - t.space.s, justifyContent: 'center' }}
-          >
-            <Text style={[t.type.bodyS, { color: t.ink2 }]}>{RETOUR_COPY.transcript}</Text>
-          </Pressable>
+          <View style={[styles.row, { gap: t.space.m }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                haptic.tap();
+                onTranscript(result.words);
+              }}
+              style={{ height: t.size.textButton - t.space.s, justifyContent: 'center' }}
+            >
+              <Text style={[t.type.bodyS, { color: t.ink2 }]}>{RETOUR_COPY.transcript}</Text>
+            </Pressable>
+            {result.coach && onCoach ? (
+              <Pressable
+                testID="retour-coach"
+                accessibilityRole="button"
+                onPress={() => {
+                  haptic.tap();
+                  if (result.coach) onCoach(result.coach);
+                }}
+                style={{ height: t.size.textButton - t.space.s, justifyContent: 'center' }}
+              >
+                <Text style={[t.type.bodySMedium, { color: t.magenta }]}>{RETOUR_COPY.coach}</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
 
         <View style={styles.flex} />

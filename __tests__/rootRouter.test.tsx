@@ -2,9 +2,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { demoAnalysis } from '../src/features/prise/analysis';
+import { TOPICS } from '../src/features/today/topics';
 import { RootRouter } from '../src/navigation/RootRouter';
+import type { AnalysisInput } from '../src/services/analyzer';
 import { MockAuthService } from '../src/services/auth';
 import { ServicesProvider, type Services } from '../src/services/ServicesProvider';
+import { coachFixture } from '../test-utils/coachFixture';
 import { fakeMic } from '../test-utils/fakeMic';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { memoryPractice } from '../test-utils/memoryPractice';
@@ -116,8 +120,8 @@ describe('RootRouter', () => {
     });
   });
 
-  async function signedIn(practiceInit: Parameters<typeof memoryPractice>[0] = {}) {
-    const m = await mount({ session, profile, theme: 'system' }, practiceInit);
+  async function signedIn(practiceInit: Parameters<typeof memoryPractice>[0] = {}, extra: Partial<Services> = {}) {
+    const m = await mount({ session, profile, theme: 'system' }, practiceInit, extra);
     await act(async () => jest.advanceTimersByTime(2700));
     await act(async () => {});
     return m;
@@ -127,7 +131,7 @@ describe('RootRouter', () => {
     await signedIn();
     expect(screen.getByText('2:00')).toBeTruthy();
     expect(screen.getByText('3')).toBeTruthy();
-    expect(screen.getByText('Racontez le jour où vous avez surmonté votre plus grande peur.')).toBeTruthy();
+    expect(screen.getByText(TOPICS[0])).toBeTruthy();
   });
 
   it('molette Durée : cran suivant persisté', async () => {
@@ -138,11 +142,25 @@ describe('RootRouter', () => {
     expect(practice.settings).toEqual({ durationSec: 180, level: 3 });
   });
 
+  it('coach (012) : sujet et niveau transmis à l’analyse ; « Coach » ouvre la feuille', async () => {
+    const analyze = jest.fn(async (i: AnalysisInput) => ({ ...demoAnalysis(i), coach: coachFixture() }));
+    await signedIn({}, { analyzer: { analyze } });
+    await fireEvent.press(screen.getByLabelText('Démarrer la prise'));
+    await act(async () => {});
+    await act(async () => jest.advanceTimersByTime(5_000));
+    await fireEvent.press(screen.getByLabelText('Terminer'));
+    await act(async () => {});
+    expect(analyze).toHaveBeenCalledWith(expect.objectContaining({ topic: TOPICS[0], level: 3 }));
+    await fireEvent.press(screen.getByText('Coach'));
+    await act(async () => {});
+    expect(screen.getByTestId('coach-critique')).toBeTruthy();
+  });
+
   it('↻ change de sujet', async () => {
     const { practice } = await signedIn();
     await fireEvent.press(screen.getByLabelText('Autre sujet'));
     await act(async () => {});
-    expect(screen.getByText('Défendez une idée impopulaire que vous croyez juste.')).toBeTruthy();
+    expect(screen.getByText(TOPICS[1])).toBeTruthy();
     expect(practice.topic?.index).toBe(1);
   });
 
@@ -159,7 +177,7 @@ describe('RootRouter', () => {
     expect(screen.getByTestId('retour')).toBeTruthy();
     expect(screen.getByTestId('score')).toBeTruthy();
     expect(practice.history?.[0]).toMatchObject({
-      topic: 'Racontez le jour où vous avez surmonté votre plus grande peur.',
+      topic: TOPICS[0],
       durationSec: 30,
       tics: 3,
     });
@@ -170,7 +188,7 @@ describe('RootRouter', () => {
     await act(async () => {});
     expect(screen.queryByTestId('retour')).toBeNull();
     expect(screen.getByTestId('today')).toBeTruthy();
-    expect(screen.getByText('Défendez une idée impopulaire que vous croyez juste.')).toBeTruthy();
+    expect(screen.getByText(TOPICS[1])).toBeTruthy();
   });
 
   it('Retour : « Reprendre » relance la même prise (008)', async () => {

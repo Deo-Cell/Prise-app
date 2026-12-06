@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
-import { AppState } from 'react-native';
+import { AppState, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PriseScreen } from '../src/screens/PriseScreen';
@@ -10,6 +10,8 @@ import { fakeMic } from '../test-utils/fakeMic';
 import { memoryStore } from '../test-utils/memoryStore';
 
 jest.useFakeTimers();
+
+const ExpoAudio = jest.requireMock('expo-audio') as { useAudioPlayer: () => unknown };
 
 const TOPIC = 'Défendez une idée impopulaire que vous croyez juste.';
 
@@ -104,6 +106,42 @@ describe('PriseScreen', () => {
     expect(onFinish.mock.calls[0][0].envelope).toEqual([]);
   });
 
+  it('10 dernières secondes (012) : son unique, Impact, chrono magenta ; enregistrement intact', async () => {
+    const cue = { play: jest.fn(), seekTo: jest.fn(), pause: jest.fn(), release: jest.fn() };
+    const spy = jest.spyOn(ExpoAudio, 'useAudioPlayer').mockReturnValue(cue as never);
+    const { mic } = await mount({ durationSec: 60 });
+    const color = () => StyleSheet.flatten(screen.getByTestId('prise-clock').props.style).color;
+    await tick(49_000);
+    expect(cue.play).not.toHaveBeenCalled();
+    expect(color()).toBe('#F3F2F8');
+    const impacts = (Haptics.impactAsync as jest.Mock).mock.calls.length;
+    await tick(1_200);
+    expect(cue.play).toHaveBeenCalledTimes(1);
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(impacts + 1);
+    expect(color()).toBe('#F0509A');
+    expect(mic.pause).not.toHaveBeenCalled();
+    expect(mic.stop).not.toHaveBeenCalled();
+    // Pause puis reprise : pas de second signal.
+    await fireEvent.press(screen.getByLabelText('Pause'));
+    await fireEvent.press(screen.getByLabelText('Reprendre'));
+    await tick(3_000);
+    expect(cue.play).toHaveBeenCalledTimes(1);
+    expect(color()).toBe('#F0509A');
+    spy.mockRestore();
+  });
+
+  it('Terminer avant les 10 dernières secondes : aucun signal', async () => {
+    const cue = { play: jest.fn(), seekTo: jest.fn(), pause: jest.fn(), release: jest.fn() };
+    const spy = jest.spyOn(ExpoAudio, 'useAudioPlayer').mockReturnValue(cue as never);
+    await mount({ durationSec: 60 });
+    await tick(20_000);
+    await fireEvent.press(screen.getByLabelText('Terminer'));
+    await tick(40_000);
+    expect(cue.play).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  // En dernier : la restauration de l'espion AppState retire l'implémentation du mock.
   it('arrière-plan : la prise se met en pause', async () => {
     const listeners: ((s: string) => void)[] = [];
     const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation((_, fn) => {

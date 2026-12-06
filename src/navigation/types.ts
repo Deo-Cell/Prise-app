@@ -1,5 +1,6 @@
 import type { DefiRef } from '../features/atelier/stations';
 import type { PriseResult, Word } from '../features/prise/analysis';
+import type { Coach } from '../features/prise/coach';
 
 /** `defi` : prise lancée depuis l'Atelier ; sa fin coche le défi en cours (007 FR-010). */
 export type PriseParams = { topic: string; durationSec: number; level: number; defi?: DefiRef };
@@ -14,6 +15,7 @@ export type RootStackParamList = {
   Retour: RetourParams;
   Prep: { from: PriseParams };
   Transcript: { words: Word[] };
+  Coach: { coach: Coach };
   Profile: undefined;
 };
 

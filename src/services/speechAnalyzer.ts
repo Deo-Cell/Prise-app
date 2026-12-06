@@ -3,7 +3,7 @@ import { TIC_PHRASES } from '../features/prise/tics';
 import { demoAnalyzer, type SpeechAnalyzer } from './analyzer';
 import { ON_DEVICE_ERRORS, onDevice, SPEECH_LANG, type SpeechEngine } from './speechEngine';
 
-export const ANALYSIS_TIMEOUT_MS = 45_000;
+export const ANALYSIS_TIMEOUT_MS = 10_000; // 012 FR-005 : repli sans bloquer l'utilisateur
 
 export type Transcription = { kind: 'ok'; chunk: TranscriptChunk } | { kind: 'empty' } | { kind: 'failed' };
 
