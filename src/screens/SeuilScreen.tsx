@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { useNavigation, useNavigationState } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useNavigation, type NativeStackNavigationProp } from 'expo-router';
+import { useNavigationState } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captionFor, SEUIL_COPY, titleFor } from '../features/seuil/copy';
 import { sheetCommand } from '../features/seuil/sheetCommand';
@@ -22,12 +22,12 @@ export function SeuilHome() {
   const insets = useSafeAreaInsets();
   const { s, dispatch, mic, onOnde, onFaceId } = useSeuilController();
   const navigation = useNavigation<NativeStackNavigationProp<SeuilStackParamList>>();
-  const sheetOpen = useNavigationState((state) => state.routes.some((r) => r.name === 'SeuilSheet'));
+  const sheetOpen = useNavigationState((state) => state.routes.some((r) => r.name === 'sheet'));
 
   // La machine d'états pilote la feuille ; une fermeture native revient par SCRIM (SeuilSheet).
   useEffect(() => {
     const cmd = sheetCommand(s.step, sheetOpen);
-    if (cmd === 'open') navigation.navigate('SeuilSheet');
+    if (cmd === 'open') navigation.navigate('sheet');
     if (cmd === 'close' && navigation.canGoBack()) navigation.goBack();
   }, [s.step, sheetOpen, navigation]);
 

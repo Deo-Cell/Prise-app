@@ -2,6 +2,7 @@
   "expo": {
     "name": "eloquence-app",
     "slug": "eloquence-app",
+    "scheme": "prise",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -64,7 +65,9 @@
           "microphonePermission": "Prise écoute votre voix pour l'Onde.",
           "speechRecognitionPermission": "Prise transcrit votre voix pour reconnaître votre prénom et analyser vos prises."
         }
-      ]
+      ],
+      "expo-router",
+      "expo-asset"
     ]
   }
 }
