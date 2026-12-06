@@ -68,7 +68,8 @@ describe('client Groq — coach JSON (012 FR-007)', () => {
     expect(url).toBe(`${GROQ_BASE_URL}/chat/completions`);
     const body = JSON.parse(init.body as string);
     expect(body).toMatchObject({ model: COACH_MODEL, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: 'x' }] });
-    expect(COACH_MODEL).toBe('llama-3.3-70b-versatile');
+    expect(COACH_MODEL).toBe('openai/gpt-oss-120b');
+    expect(body.reasoning_effort).toBe('low');
     expect(out).toEqual({ relevance: 0.5 });
   });
 

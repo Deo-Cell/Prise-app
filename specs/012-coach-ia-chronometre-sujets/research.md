@@ -15,8 +15,8 @@
 - **Decision**: chaîne `Groq → transcription système (10 s) → démonstration`. Sans clé : système puis démo (011). Toute erreur Groq (réseau, 4xx/5xx, délai, JSON) ⇒ repli silencieux.
 
 ## R4 — Coach LLM
-- **Decision**: `POST {base}/chat/completions`, `model=llama-3.3-70b-versatile`, `temperature=0.3`, `response_format={type:'json_object'}`, délai 10 s. Message système : rôle de coach exigeant, échelle de niveau, schéma JSON strict, règles (pertinence, profondeur, déclic ≤ 7 mots, version corrigée balisée). Message utilisateur : sujet, durées, niveau, mots numérotés `0:Le 1:jour …`.
-- **Rationale**: Llama 3.3 70B sur Groq est rapide et sans jetons de raisonnement (contrairement à `gpt-oss-120b`) ; constante modifiable.
+- **Decision**: `POST {base}/chat/completions`, `model=openai/gpt-oss-120b`, `reasoning_effort=low`, `temperature=0.3`, `response_format={type:'json_object'}`, délai 10 s. Message système : rôle de coach exigeant, échelle de niveau, schéma JSON strict, règles (pertinence, profondeur, déclic ≤ 7 mots, version corrigée balisée). Message utilisateur : sujet, durées, niveau, mots numérotés `0:Le 1:jour …`.
+- **Rationale**: `llama-3.3-70b-versatile` a été retiré par Groq (404 `model_not_found`, déc. 2026) ; `gpt-oss-120b` avec raisonnement bref répond en ~1,7 s (mesuré) ; constante modifiable.
 - **Validation**: `parseCoach` borne/convertit tout (nombres 0–1, chaînes rognées, listes tronquées) ; 4 piliers obligatoires, sinon `null`.
 
 ## R5 — Placement des piliers

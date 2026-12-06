@@ -6,7 +6,8 @@ import type { ChatMessage } from '../features/prise/coach';
 
 export const GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
 export const WHISPER_MODEL = 'whisper-large-v3-turbo';
-export const COACH_MODEL = 'llama-3.3-70b-versatile';
+// llama-3.3-70b-versatile retiré par Groq (404 model_not_found, déc. 2026) ; raisonnement bref pour rester rapide.
+export const COACH_MODEL = 'openai/gpt-oss-120b';
 /** Prompt rédigé comme le texte attendu : Whisper garde alors les hésitations (R2). */
 export const WHISPER_PROMPT = 'Euh, heu, alors… en fait, du coup, genre, voilà. Transcription exacte avec toutes les hésitations.';
 
@@ -59,7 +60,7 @@ export function createGroqClient({ apiKey, baseUrl = GROQ_BASE_URL, fetch: doFet
       const res = await doFetch(`${base}/chat/completions`, {
         method: 'POST',
         headers: { ...auth, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: COACH_MODEL, messages, temperature: 0.3, response_format: { type: 'json_object' } }),
+        body: JSON.stringify({ model: COACH_MODEL, messages, temperature: 0.3, reasoning_effort: 'low', response_format: { type: 'json_object' } }),
         signal,
       });
       if (!res.ok) throw await failure(res, 'coach');

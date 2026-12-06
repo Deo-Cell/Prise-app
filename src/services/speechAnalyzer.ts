@@ -1,6 +1,7 @@
 import { buildResult, mergeFinals, segmentsToTokens, type TranscriptChunk } from '../features/prise/transcript';
 import { TIC_PHRASES } from '../features/prise/tics';
 import { demoAnalyzer, type SpeechAnalyzer } from './analyzer';
+import { devLog } from './devLog';
 import { ON_DEVICE_ERRORS, onDevice, SPEECH_LANG, type SpeechEngine } from './speechEngine';
 
 export const ANALYSIS_TIMEOUT_MS = 10_000; // 012 FR-005 : repli sans bloquer l'utilisateur
@@ -83,8 +84,12 @@ export function createSpeechAnalyzer(
       const { uri, elapsedSec, durationSec, envelope = [] } = input;
       if (!uri) return fallback.analyze(input);
       const granted = await engine.requestPermissionsAsync().then((p) => p.granted, () => false);
-      if (!granted) return fallback.analyze(input);
+      if (!granted) {
+        devLog('reconnaissance vocale refusée ⇒ démonstration');
+        return fallback.analyze(input);
+      }
       const t = await transcribeFile(engine, uri, { timeoutMs });
+      devLog(`transcription du système : ${t.kind}`);
       if (t.kind === 'failed') return fallback.analyze(input);
       const tokens = t.kind === 'ok' ? segmentsToTokens(t.chunk, elapsedSec) : [];
       return buildResult({ tokens, envelope, elapsedSec, durationSec });
