@@ -1,4 +1,5 @@
-import { DarkTheme, DefaultTheme, type Theme as NavTheme } from '@react-navigation/native';
+import { DarkTheme, DefaultTheme } from 'expo-router';
+import type { Theme as NavTheme } from 'expo-router/react-navigation';
 import { font, type Theme } from '../theme/theme';
 
 // Thème React Navigation dérivé des tokens : fond bg (aucun flash entre transitions), polices Outfit.

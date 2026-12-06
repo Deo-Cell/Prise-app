@@ -1,18 +1,15 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { Alert } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { demoAnalysis } from '../src/features/prise/analysis';
 import { TOPICS } from '../src/features/today/topics';
-import { RootRouter } from '../src/navigation/RootRouter';
 import type { AnalysisInput } from '../src/services/analyzer';
 import { MockAuthService } from '../src/services/auth';
 import type { PracticeRepository } from '../src/services/practice';
-import { ServicesProvider, type Services } from '../src/services/ServicesProvider';
+import type { Services } from '../src/services/ServicesProvider';
 import { createSyncStatus, SYNC_RETRY_MS } from '../src/services/syncStatus';
-import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { memoryPractice } from '../test-utils/memoryPractice';
 import { memoryStore } from '../test-utils/memoryStore';
+import { renderApp } from '../test-utils/renderApp';
 
 // 013 FR-015 — Parcours complet et 5 états (contenu, chargement, vide, erreur, hors ligne), suppression du compte.
 jest.useFakeTimers();
@@ -39,17 +36,7 @@ async function mount({
   const mp = memoryPractice(practiceInit);
   const practice = { ...mp.practice, ...patch };
   const auth = new MockAuthService({ latencyMs: 0 });
-  await render(
-    <GestureHandlerRootView>
-      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } }}>
-        <ThemeProvider store={store}>
-          <ServicesProvider overrides={{ store, auth, nameRecognizer: instantName, practice, ...extra }}>
-            <RootRouter />
-          </ServicesProvider>
-        </ThemeProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>,
-  );
+  await renderApp({ store, overrides: { store, auth, nameRecognizer: instantName, practice, ...extra } });
   await flush();
   return { store: state, practice: mp.state, auth };
 }
@@ -154,7 +141,7 @@ describe('E2E — parcours principal (013)', () => {
     expect(store.profile).toBeNull();
     expect(practice.resets).toBe(1);
     expect(practice.history).toEqual([]);
-  });
+  }, 30_000); // parcours complet : délai large sous charge (transformations à froid)
 
   it('suppression impossible (hors ligne) : alerte, rien n’est purgé, reste connecté', async () => {
     const auth = new MockAuthService({ latencyMs: 0, forceOffline: true });

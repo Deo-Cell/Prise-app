@@ -1,45 +1,35 @@
-import { act, render, screen } from '@testing-library/react-native';
+import { act, screen } from '@testing-library/react-native';
 import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
-import { NavigationContainer } from '@react-navigation/native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { AppTabs } from '../src/navigation/AppTabs';
-import { SessionActionsProvider } from '../src/navigation/session';
-import { tabIcon } from '../src/navigation/tabIcons';
+import { TAB_ICONS } from '../src/navigation/tabIcons';
 import { MockAuthService } from '../src/services/auth';
-import { ServicesProvider } from '../src/services/ServicesProvider';
-import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { memoryPractice } from '../test-utils/memoryPractice';
 import { memoryStore } from '../test-utils/memoryStore';
+import { renderApp } from '../test-utils/renderApp';
+
+jest.useFakeTimers();
 
 const glass = (on: boolean) => {
   (isLiquidGlassAvailable as jest.Mock).mockReturnValue(on);
   (isGlassEffectAPIAvailable as jest.Mock).mockReturnValue(on);
 };
 
+const session = { method: 'biometric' as const, token: 'local-x', createdAt: '2026-10-27T00:00:00.000Z' };
+const profile = { firstName: 'Alex', createdAt: '2026-10-27T00:00:00.000Z' };
+
+// Onglets (src/app/(tabs)/_layout.tsx) : application connectée, après le splash.
 async function mount() {
-  const { store } = memoryStore();
-  const actions = { signOut: jest.fn(async () => undefined), deleteAccount: jest.fn(async () => ({ ok: true }) as const), startPrise: jest.fn() };
-  const view = await render(
-    <GestureHandlerRootView>
-      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } }}>
-        <ThemeProvider store={store}>
-          <ServicesProvider overrides={{ store, auth: new MockAuthService({ latencyMs: 0 }), practice: memoryPractice().practice }}>
-            <SessionActionsProvider value={actions}>
-              <NavigationContainer>
-                <AppTabs />
-              </NavigationContainer>
-            </SessionActionsProvider>
-          </ServicesProvider>
-        </ThemeProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>,
-  );
+  const { store } = memoryStore({ session, profile });
+  const view = await renderApp({
+    store,
+    overrides: { store, auth: new MockAuthService({ latencyMs: 0 }), practice: memoryPractice().practice },
+  });
+  await act(async () => {});
+  await act(async () => jest.advanceTimersByTime(2700));
   await act(async () => {});
   return view;
 }
 
-describe('AppTabs', () => {
+describe('onglets', () => {
   afterEach(() => glass(false));
 
   it('sans Liquid Glass : Dock 003 avec 2 onglets (Q1 : B)', async () => {
@@ -63,22 +53,13 @@ describe('AppTabs', () => {
 
 describe('icônes de la barre système (006)', () => {
   it.each([
-    ['Today', false, 'today.png'],
-    ['Today', true, 'today-selected.png'],
-    ['Atelier', false, 'atelier.png'],
-    ['Atelier', true, 'atelier-selected.png'],
-  ] as const)('%s focused=%s ⇒ %s, teintée par iOS', (tab, focused, file) => {
-    expect(tabIcon(tab, focused)).toEqual({
-      type: 'image',
-      source: require(`../assets/icons/${file}`),
-      tinted: true,
+    ['index', 'today'],
+    ['atelier', 'atelier'],
+  ] as const)('%s : contour au repos, plein à la sélection', (tab, file) => {
+    expect(TAB_ICONS[tab]).toEqual({
+      default: require(`../assets/icons/${file}.png`),
+      selected: require(`../assets/icons/${file}-selected.png`),
     });
-  });
-
-  it('contour au repos ≠ plein à la sélection', () => {
-    for (const tab of ['Today', 'Atelier'] as const) {
-      expect(tabIcon(tab, true)).not.toEqual(tabIcon(tab, false));
-    }
+    expect(TAB_ICONS[tab].default).not.toEqual(TAB_ICONS[tab].selected);
   });
 });
-

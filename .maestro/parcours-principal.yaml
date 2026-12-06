@@ -1,5 +1,6 @@
 # 013 FR-015 — Parcours principal de bout en bout (Maestro).
-# Pré-requis : build de développement en mode démo (sans EXPO_PUBLIC_SUPABASE_* ⇒ code e-mail 482916),
+# Pré-requis : build installé en mode démo (sans EXPO_PUBLIC_SUPABASE_* ⇒ code e-mail 482916) :
+#   `npx expo run:ios` ou `npx eas-cli@latest build --profile development --platform ios` (voir .maestro/README.md),
 #   puis `maestro test .maestro/parcours-principal.yaml`.
 # Le Seuil demande le prénom à la voix : dire un prénom quand l'Onde écoute (micro du Mac sur simulateur).
 appId: com.deo55.eloquence-app

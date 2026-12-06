@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Keyboard, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
-import { useNavigation, type ParamListBase } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useNavigation, type NativeStackNavigationProp } from 'expo-router';
+import type { ParamListBase } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SEUIL_COPY } from '../../features/seuil/copy';
 import { isValidEmail } from '../../features/seuil/email';
@@ -32,10 +32,9 @@ export function SeuilSheet() {
     const closing = navigation.addListener('transitionStart', (e) => {
       if (e.data.closing) Keyboard.dismiss();
     });
-    const removing = navigation.addListener('beforeRemove', () => Keyboard.dismiss());
     return () => {
       closing();
-      removing();
+      Keyboard.dismiss();
       if (sheetStep(step.current)) dispatch({ type: 'SCRIM' });
     };
   }, [navigation, dispatch]);

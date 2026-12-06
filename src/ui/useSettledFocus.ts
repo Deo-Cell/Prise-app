@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { TextInputInstance } from 'react-native';
-import { useNavigation, type ParamListBase } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useNavigation, type NativeStackNavigationProp } from 'expo-router';
+import type { ParamListBase } from 'expo-router/react-navigation';
 import { createFocusGate } from '../features/input/focusGate';
 import { useTheme } from '../theme/ThemeProvider';
 

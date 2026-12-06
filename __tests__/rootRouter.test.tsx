@@ -1,18 +1,15 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { demoAnalysis } from '../src/features/prise/analysis';
 import { TOPICS } from '../src/features/today/topics';
-import { RootRouter } from '../src/navigation/RootRouter';
 import type { AnalysisInput } from '../src/services/analyzer';
 import { MockAuthService } from '../src/services/auth';
-import { ServicesProvider, type Services } from '../src/services/ServicesProvider';
+import type { Services } from '../src/services/ServicesProvider';
 import { coachFixture } from '../test-utils/coachFixture';
 import { fakeMic } from '../test-utils/fakeMic';
-import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { memoryPractice } from '../test-utils/memoryPractice';
 import { memoryStore } from '../test-utils/memoryStore';
+import { renderApp } from '../test-utils/renderApp';
 
 jest.useFakeTimers();
 
@@ -33,22 +30,12 @@ async function mount(
   const auth = new MockAuthService({ latencyMs: 0 });
   signOutSpy = jest.spyOn(auth, 'signOut');
   const overrides = { store, auth, nameRecognizer: instantName, practice: mp.practice, ...extra };
-  await render(
-    <GestureHandlerRootView>
-    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } }}>
-    <ThemeProvider store={store}>
-      <ServicesProvider overrides={overrides}>
-        <RootRouter />
-      </ServicesProvider>
-    </ThemeProvider>
-    </SafeAreaProvider>
-    </GestureHandlerRootView>,
-  );
+  await renderApp({ store, overrides });
   await act(async () => {});
   return { state, practice: mp.state };
 }
 
-describe('RootRouter', () => {
+describe('navigation racine (Expo Router, 014)', () => {
   it('sans session : splash puis Seuil à 2,7 s', async () => {
     await mount();
     expect(screen.getByTestId('splash')).toBeTruthy();
