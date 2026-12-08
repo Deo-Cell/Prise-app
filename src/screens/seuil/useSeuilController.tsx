@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, type Dispatch, type ReactNode } from 'react';
 import { AppState, Linking } from 'react-native';
 import { initialSeuil, seuilMachine, type SeuilEvent, type SeuilState } from '../../features/seuil/seuilMachine';
-import { randomToken } from '../../services/auth';
+import { MockAuthService, randomToken } from '../../services/auth';
 import type { MicLevel } from '../../services/mic';
 import { useServices } from '../../services/ServicesProvider';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -49,13 +49,27 @@ function useSeuilState(onDone: () => void): SeuilController {
   useEffect(() => {
     later(() => haptic.tap(), t.motion.durations.welcomeHaptic);
     later(() => dispatch({ type: 'TIMER_WELCOME' }), t.motion.durations.welcomeHold);
-    biometric.isAvailable().then((ok) => !ok && dispatch({ type: 'BIO_UNAVAILABLE' }));
+    // Compte réel (Supabase) : seul l'e-mail ouvre une vraie session ; Face ID ne créerait qu'un espace local séparé.
+    const realAccount = !(auth instanceof MockAuthService);
+    biometric.isAvailable().then((ok) => (!ok || realAccount) && dispatch({ type: 'BIO_UNAVAILABLE' }));
+    // Reconnexion après « Se déconnecter » : le prénom est déjà connu de l'appareil, on ne le redemande pas.
+    let alive = true;
+    store
+      .getProfile()
+      .catch(() => null)
+      .then((p) => {
+        if (!alive || !p) return;
+        dispatch({ type: 'TAP' });
+        dispatch({ type: 'LISTEN' });
+        dispatch({ type: 'NAME', firstName: p.firstName });
+      });
     const pending = timers.current;
     return () => {
+      alive = false;
       pending.forEach(clearTimeout);
       listenAbort.current?.abort();
     };
-  }, [later, biometric, t.motion.durations]);
+  }, [later, biometric, auth, store, t.motion.durations]);
 
   // Mise en arrière-plan : l'écoute est annulée.
   useEffect(() => {
