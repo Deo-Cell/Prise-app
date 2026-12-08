@@ -52,6 +52,25 @@ npx expo run:ios            # ou : npx expo start --ios, une fois le build insta
 
 Sans fichier `.env` rempli, l'app démarre en **mode démonstration** : authentification simulée (code `482916`), données de pratique locales et analyse locale.
 
+## Compte de démonstration
+
+Pour tester l'app sans recevoir d'e-mail :
+
+| Champ | Valeur |
+|---|---|
+| E-mail | `oliver@exemple.com` |
+| Code à 6 chiffres | `156850` |
+
+1. Au Seuil, dire son prénom (ou « Réessayer »), puis « Utiliser un e-mail ».
+2. Saisir l'adresse ci-dessus, « Recevoir le code », puis taper le code.
+3. La session est une vraie session Supabase : les prises sont enregistrées en ligne, isolées par la RLS.
+
+Le compte est vide au départ : faire quelques prises pour remplir Aujourd'hui, le Retour et l'Atelier.
+
+- Le code est public par conception (compte de démonstration, données fictives).
+- La suppression de ce compte est refusée par le serveur. Pour tester « Supprimer le compte », se connecter avec sa propre adresse e-mail (un vrai code est alors envoyé).
+- Mise en place côté Supabase : *Authentication → Users → Add user*, e-mail ci-dessus, mot de passe = le code, « Auto Confirm User » coché ; puis appliquer `supabase/migrations/20261208020000_protect_demo_account.sql`.
+
 ## Variables d'environnement
 
 Le modèle est [.env.example](.env.example). Le fichier `.env` n'est **jamais** versionné.
