@@ -26,7 +26,7 @@ describe('budget de mots du Seuil', () => {
     expect(countWords(visibleWords(ctx))).toBeLessThanOrEqual(12);
   });
 
-  it('hello affiche exactement 10 mots avec Face ID', () => {
-    expect(countWords(visibleWords({ step: 'hello', firstName: 'Alex' }))).toBe(10);
+  it('hello affiche exactement 11 mots avec Face ID (dont « Réessayer »)', () => {
+    expect(countWords(visibleWords({ step: 'hello', firstName: 'Alex' }))).toBe(11);
   });
 });

@@ -9,6 +9,7 @@ export const SEUIL_COPY = {
   hello: (firstName: string) => `Bonjour, ${firstName}.`,
   faceId: 'Continuer avec Face ID',
   useEmail: 'Utiliser un e-mail',
+  retry: 'Réessayer',
   faceLabel: 'Face ID',
   emailTitle: 'Votre e-mail',
   emailPlaceholder: 'nom@exemple.fr',
@@ -45,7 +46,7 @@ export function visibleWords(ctx: CopyContext): string[] {
   if (caption) out.push(caption);
   switch (ctx.step) {
     case 'hello':
-      out.push(...(ctx.noBiometric ? [SEUIL_COPY.useEmail] : [SEUIL_COPY.faceId, SEUIL_COPY.useEmail]));
+      out.push(SEUIL_COPY.retry, ...(ctx.noBiometric ? [SEUIL_COPY.useEmail] : [SEUIL_COPY.faceId, SEUIL_COPY.useEmail]));
       break;
     case 'biometric':
     case 'biometricOk':

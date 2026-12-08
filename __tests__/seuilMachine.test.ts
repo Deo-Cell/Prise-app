@@ -26,6 +26,13 @@ describe('seuilMachine', () => {
     expect(seuilMachine(listening, { type: 'BACKGROUND' }).step).toBe('ask');
   });
 
+  it('hello → ask sur « Réessayer » : le prénom est redemandé puis corrigé', () => {
+    const retry = seuilMachine(hello, { type: 'RETRY_NAME' });
+    expect(retry).toMatchObject({ step: 'ask', firstName: null });
+    const again = run([{ type: 'LISTEN' }, { type: 'NAME', firstName: 'Anaïs' }], retry);
+    expect(again).toMatchObject({ step: 'hello', firstName: 'Anaïs' });
+  });
+
   it('voie biométrique : succès et échec', () => {
     const ok = run([{ type: 'FACE_TAP' }, { type: 'BIO_OK' }], hello);
     expect(ok.step).toBe('biometricOk');

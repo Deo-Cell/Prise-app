@@ -23,6 +23,7 @@ export type SeuilEvent =
   | { type: 'BACKGROUND' }
   | { type: 'BIO_UNAVAILABLE' }
   | { type: 'FACE_TAP' }
+  | { type: 'RETRY_NAME' }
   | { type: 'BIO_OK' }
   | { type: 'BIO_FAIL' }
   | { type: 'BIO_DONE' }
@@ -63,6 +64,8 @@ export function seuilMachine(s: SeuilState, e: SeuilEvent): SeuilState {
     case 'hello':
       if (e.type === 'FACE_TAP' && !s.noBiometric) return { ...s, step: 'biometric' };
       if (e.type === 'EMAIL_TAP') return { ...s, step: 'email', unavailable: false };
+      // Prénom mal compris : on le redemande (Réessayer).
+      if (e.type === 'RETRY_NAME') return { ...s, step: 'ask', firstName: null };
       return s;
     case 'biometric':
       if (e.type === 'BIO_OK') return { ...s, step: 'biometricOk' };
