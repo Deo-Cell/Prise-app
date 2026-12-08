@@ -73,12 +73,15 @@ export function SeuilHome() {
           )}
           {(step === 'hello' || overlay) && (
             <Enter visible={!overlay} style={{ gap: t.space.xs + 2 }}>
-              <TextButton label={SEUIL_COPY.retry} onPress={() => dispatch({ type: 'RETRY_NAME' })} />
               {s.noBiometric ? (
-                <PillButton label={SEUIL_COPY.useEmail} onPress={() => dispatch({ type: 'EMAIL_TAP' })} />
+                <>
+                  <PillButton label={SEUIL_COPY.retry} onPress={() => dispatch({ type: 'RETRY_NAME' })} />
+                  <PillButton label={SEUIL_COPY.useEmail} onPress={() => dispatch({ type: 'EMAIL_TAP' })} />
+                </>
               ) : (
                 <>
                   <PillButton label={SEUIL_COPY.faceId} onPress={onFaceId} />
+                  <TextButton label={SEUIL_COPY.retry} onPress={() => dispatch({ type: 'RETRY_NAME' })} />
                   <TextButton label={SEUIL_COPY.useEmail} onPress={() => dispatch({ type: 'EMAIL_TAP' })} />
                 </>
               )}
