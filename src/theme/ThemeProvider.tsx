@@ -41,6 +41,12 @@ export function ThemeProvider({ children, store = secureStore }: { children: Rea
 
   const scheme: Theme['scheme'] = mode === 'system' ? (system === 'light' ? 'light' : 'dark') : mode;
 
+  // Éléments natifs (fond des feuilles, clavier, verre, barre d'onglets) : ils suivent l'apparence d'iOS, pas le choix
+  // de l'app. Un thème forcé est donc répercuté sur le système ; « Système » rend la main ('unspecified').
+  useEffect(() => {
+    Appearance.setColorScheme(mode === 'system' ? 'unspecified' : mode);
+  }, [mode]);
+
   const value = useMemo<Ctx>(
     () => ({
       theme: { ...(scheme === 'dark' ? dark : light), scheme, space, radius, type, motion, size },
