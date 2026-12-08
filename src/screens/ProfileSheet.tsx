@@ -245,11 +245,14 @@ export function ProfileScreen() {
           accessibilityLabel={DELETE_COPY.action}
           accessibilityState={{ disabled: deleting, busy: deleting }}
           disabled={deleting}
-          hitSlop={t.space.s}
           onPress={confirmDelete}
-          style={[styles.centered, { height: t.size.textButton, marginTop: -(t.space.s), opacity: deleting ? t.size.lockedOpacity : 1 }]}
+          style={{ marginTop: -(t.space.xs), opacity: deleting ? t.size.lockedOpacity : 1 }}
         >
-          <Text style={[t.type.bodyS, { color: t.magenta }]}>{DELETE_COPY.action}</Text>
+          <Glass radius={t.size.tileRadius} style={{ height: t.size.rowH }}>
+            <View style={styles.centerFill}>
+              <Text style={[t.type.body, { fontSize: t.size.rowText, color: t.danger }]}>{DELETE_COPY.action}</Text>
+            </View>
+          </Glass>
         </Pressable>
       </ScrollView>
     </View>

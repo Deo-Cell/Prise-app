@@ -37,6 +37,7 @@ export type Palette = {
   dockShadow: ViewStyle;
   cardBorder: string; // contour fin uniforme des verres dessinés (005 R1)
   onAccent: string; // glyphe sur disque dégradé (coche d'un défi fait)
+  danger: string; // action destructive (suppression du compte)
 };
 
 export const dark: Palette = {
@@ -64,6 +65,7 @@ export const dark: Palette = {
   dockShadow: { shadowColor: '#000000', shadowOpacity: 0.18, shadowRadius: 15, shadowOffset: { width: 0, height: 10 } },
   cardBorder: 'rgba(255,255,255,0.08)',
   onAccent: '#FFFFFF',
+  danger: '#FF6B6B',
 };
 
 export const light: Palette = {
@@ -91,6 +93,7 @@ export const light: Palette = {
   dockShadow: { shadowColor: '#000000', shadowOpacity: 0.18, shadowRadius: 15, shadowOffset: { width: 0, height: 10 } },
   cardBorder: 'rgba(11,10,18,0.06)',
   onAccent: '#FFFFFF',
+  danger: '#D92D20',
 };
 
 export const transparent = 'transparent';
