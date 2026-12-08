@@ -88,10 +88,11 @@ export const toPriseRow = (uid: string, p: PastPrise & { id: string }): PriseRow
   user_id: uid,
   date: p.date,
   topic: p.topic,
-  score: p.score,
-  duration_sec: p.durationSec ?? null,
-  tics: p.tics ?? null,
-  seed: p.seed,
+  // Colonnes `integer` : une décimale (durée écoulée) ferait rejeter tout l'envoi par PostgREST (400).
+  score: Math.round(p.score),
+  duration_sec: p.durationSec == null ? null : Math.round(p.durationSec),
+  tics: p.tics == null ? null : Math.round(p.tics),
+  seed: Math.trunc(p.seed),
 });
 
 export function fromPriseRow(r: Partial<PriseRow> | null): PastPrise | null {

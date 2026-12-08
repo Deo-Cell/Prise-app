@@ -46,6 +46,12 @@ describe('lignes du compte (010)', () => {
     expect(fromPriseRow({ date: '2026-10-30' })).toBeNull();
   });
 
+  it('prise : colonnes integer toujours entières (une décimale ferait rejeter l\'envoi, 400)', () => {
+    const row = toPriseRow('u', { id: newId(), date: '2026-12-08', topic: 'Sujet', score: 81.6, seed: 3.456, durationSec: 30.4, tics: 2.2 });
+    expect(row).toMatchObject({ score: 82, seed: 3, duration_sec: 30, tics: 2 });
+    for (const v of [row.score, row.seed, row.duration_sec, row.tics]) expect(Number.isInteger(v)).toBe(true);
+  });
+
   it('identifiant de prise : UUID v4, unique', () => {
     const id = newId();
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);

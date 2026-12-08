@@ -31,7 +31,7 @@ export async function finishPrise(
       date: today,
       topic: prise.topic,
       score: result.score,
-      seed: elapsedSec % 10,
+      seed: Math.floor(elapsedSec) % 10,
       durationSec: Math.round(result.spokenSec),
       tics: result.tics,
     });
