@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Tabs } from 'expo-router';
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { NativeTabs } from 'expo-router/native-tabs';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { useIsFocused } from 'expo-router';
 import { TODAY_COPY } from '../../features/today/copy';
