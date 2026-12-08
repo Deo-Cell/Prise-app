@@ -22,9 +22,9 @@ Checklist du rendu final, remplie pour la version 013. Chaque ligne renvoie à s
 | `atelier_progress` | activée | idem | `on delete cascade` |
 | `prises` | activée | idem | `on delete cascade` |
 
-- Migrations : `supabase/migrations/20261030000000_practice.sql`, `20261206000000_delete_account.sql`.
+- Migrations : `supabase/migrations/20261030000000_practice.sql`, `20261206000000_delete_account.sql`, `20261208000000_table_grants.sql` (droits de table du rôle `authenticated` : sans eux, même la RLS ne s'applique pas ; `anon` n'a aucun droit).
 - Preuve statique : `__tests__/deleteMigration.test.ts` (RLS, politique, cascade, droits de la RPC).
-- Preuve dynamique à deux comptes : `scripts/verify-rls.mjs` — 16 vérifications (4 tables × lecture, mise à jour, suppression, insertion usurpée) ; B ne voit ni ne modifie rien de A.
+- Preuve dynamique à deux comptes : `scripts/verify-rls.mjs` — 16 vérifications (4 tables × lecture, mise à jour, suppression, insertion usurpée) ; B ne voit ni ne modifie rien de A. Exécutée le 2026-12-08 sur le projet en ligne : 16/16 OK.
   ```sh
   SUPABASE_URL=… SUPABASE_ANON_KEY=… SUPABASE_SERVICE_ROLE_KEY=… node scripts/verify-rls.mjs
   ```
