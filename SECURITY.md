@@ -12,6 +12,7 @@ Checklist du rendu final, remplie pour la version 013. Chaque ligne renvoie à s
 | Clé Groq absente du build de production | ✅ | Edge Function `supabase/functions/groq-coach` ; l'app n'a que `EXPO_PUBLIC_GROQ_BASE_URL` |
 | Clé `service_role` jamais dans l'app | ✅ | suppression de compte par RPC `security definer` ; la clé n'est utilisée que par `scripts/verify-rls.mjs`, en variable d'environnement locale |
 | Variables `EXPO_PUBLIC_*` = publiques par nature | ✅ | seules l'URL Supabase, la clé anon (protégée par RLS) et l'adresse du proxy sont exposées |
+| Compte de démonstration (`oliver@exemple.com`, code dans le README) | ⚠️ public par conception | données fictives uniquement, isolé par la RLS ; suppression refusée par `delete_own_account` (migration `20261208020000_protect_demo_account.sql`) |
 
 ## 2. Base de données — RLS par table
 

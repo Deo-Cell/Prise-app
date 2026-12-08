@@ -1,8 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isValidEmail } from '../features/seuil/email';
+import { DEMO_ACCOUNT, isDemoEmail } from './demoAccount';
 import { RESEND_AFTER_MS, type AuthService, type DeleteResult, type SendResult, type VerifyResult } from './auth';
 
-export type OtpAuthClient = Pick<SupabaseClient['auth'], 'signInWithOtp' | 'verifyOtp' | 'signOut'>;
+export type OtpAuthClient = Pick<SupabaseClient['auth'], 'signInWithOtp' | 'verifyOtp' | 'signInWithPassword' | 'signOut'>;
 
 type AuthErrorLike = { code?: string; status?: number; name?: string } | null;
 
@@ -39,6 +40,8 @@ export class SupabaseAuthService implements AuthService {
   async sendCode(raw: string): Promise<SendResult> {
     const email = raw.trim();
     if (!isValidEmail(email)) return { ok: false, reason: 'invalid-email' };
+    // Compte de démonstration : aucun e-mail envoyé, le code fixe du README est attendu.
+    if (isDemoEmail(email)) return { ok: true, resendAfterMs: RESEND_AFTER_MS };
     const { error } = await this.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
     if (error) return { ok: false, reason: isRateLimited(error) ? 'too-soon' : 'offline' };
     this.sentAt.set(email, this.now());
@@ -47,6 +50,7 @@ export class SupabaseAuthService implements AuthService {
 
   async verifyCode(raw: string, code: string): Promise<VerifyResult> {
     const email = raw.trim();
+    if (isDemoEmail(email)) return this.verifyDemo(email, code);
     const { data, error } = await this.auth.verifyOtp({ email, token: code, type: 'email' });
     if (error) {
       if (isOffline(error)) return { ok: false, reason: 'offline' };
@@ -62,6 +66,15 @@ export class SupabaseAuthService implements AuthService {
       ok: true,
       session: { method: 'email', email, token: accessToken, createdAt: new Date(this.now()).toISOString() },
     };
+  }
+
+  private async verifyDemo(email: string, code: string): Promise<VerifyResult> {
+    if (code !== DEMO_ACCOUNT.code) return { ok: false, reason: 'wrong-code' };
+    const { data, error } = await this.auth.signInWithPassword({ email: DEMO_ACCOUNT.email, password: DEMO_ACCOUNT.code });
+    if (error) return { ok: false, reason: isOffline(error) ? 'offline' : 'wrong-code' };
+    const accessToken = data.session?.access_token;
+    if (!accessToken) return { ok: false, reason: 'wrong-code' };
+    return { ok: true, session: { method: 'email', email, token: accessToken, createdAt: new Date(this.now()).toISOString() } };
   }
 
   async signOut() {

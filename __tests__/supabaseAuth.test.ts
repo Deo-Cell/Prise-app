@@ -1,3 +1,4 @@
+import { DEMO_ACCOUNT } from '../src/services/demoAccount';
 import { SupabaseAuthService, type OtpAuthClient } from '../src/services/supabaseAuth';
 
 const ok = { data: {}, error: null };
@@ -8,6 +9,7 @@ function setup() {
   const auth = {
     signInWithOtp: jest.fn(async () => ok),
     verifyOtp: jest.fn(async () => ({ data: { session: { access_token: 'jwt-access' } }, error: null })),
+    signInWithPassword: jest.fn(async () => ({ data: { session: { access_token: 'jwt-demo' } }, error: null })),
     signOut: jest.fn(async () => ({ error: null })),
   };
   const service = new SupabaseAuthService(auth as unknown as OtpAuthClient, { now: () => now });
@@ -65,5 +67,35 @@ describe('SupabaseAuthService', () => {
     const { auth, service } = setup();
     await service.signOut();
     expect(auth.signOut).toHaveBeenCalled();
+  });
+
+  describe('compte de démonstration', () => {
+    it('aucun e-mail envoyé, quelle que soit la casse', async () => {
+      const { auth, service } = setup();
+      expect(await service.sendCode(' Oliver@Exemple.com ')).toEqual({ ok: true, resendAfterMs: 60_000 });
+      expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    });
+
+    it('bon code ⇒ vraie session par mot de passe', async () => {
+      const { auth, service } = setup();
+      const res = await service.verifyCode(DEMO_ACCOUNT.email, DEMO_ACCOUNT.code);
+      expect(res).toMatchObject({ ok: true, session: { method: 'email', email: DEMO_ACCOUNT.email, token: 'jwt-demo' } });
+      expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: DEMO_ACCOUNT.email, password: DEMO_ACCOUNT.code });
+      expect(auth.verifyOtp).not.toHaveBeenCalled();
+    });
+
+    it('mauvais code ⇒ refus sans appel réseau', async () => {
+      const { auth, service } = setup();
+      expect(await service.verifyCode(DEMO_ACCOUNT.email, '000000')).toEqual({ ok: false, reason: 'wrong-code' });
+      expect(auth.signInWithPassword).not.toHaveBeenCalled();
+    });
+
+    it('hors ligne ⇒ offline ; les autres e-mails gardent le code e-mail', async () => {
+      const { auth, service } = setup();
+      auth.signInWithPassword.mockResolvedValueOnce({ data: { session: null }, error: { name: 'AuthRetryableFetchError', status: 0 } } as never);
+      expect(await service.verifyCode(DEMO_ACCOUNT.email, DEMO_ACCOUNT.code)).toEqual({ ok: false, reason: 'offline' });
+      await service.verifyCode('nom@exemple.fr', DEMO_ACCOUNT.code);
+      expect(auth.verifyOtp).toHaveBeenCalledTimes(1);
+    });
   });
 });
